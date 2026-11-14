@@ -28,8 +28,6 @@ var (
 		CorsAllowDomains      []string `ini:"cors_allow_domains"`
 	}
 
-	AppUpdate appUpdateConfig
-
 	Security struct {
 		EnableTextCensor bool `ini:"enable_text_censor"`
 	}

@@ -36,7 +36,7 @@ func (*ConfigHandler) Get(ctx context.Context, v captcha.Verifier) error {
 		return ctx.Error(http.StatusBadRequest, "查询参数格式无效")
 	}
 	appVersion := query.Get("appVersion")
-	if query.Has("appVersion") && (len(query["appVersion"]) != 1 || !conf.ValidAppVersion(appVersion)) {
+	if query.Has("appVersion") && (len(query["appVersion"]) != 1 || !settings.ValidAppVersion(appVersion)) {
 		return ctx.Error(http.StatusBadRequest, "appVersion 必须为 va.b.c 格式")
 	}
 
@@ -57,7 +57,10 @@ func (*ConfigHandler) Get(ctx context.Context, v captcha.Verifier) error {
 			config.Captcha.Domain = "https://recaptcha.net"
 		}
 	}
-	if update := conf.AppUpdate; update.LatestVersion != "" {
+	update, err := settings.GetAppUpdate(ctx.Request().Context())
+	if err != nil {
+		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to get App update setting")
+	} else if update.LatestVersion != "" {
 		config.AppUpdate = &response.AppUpdateConfig{
 			LatestVersion:           update.LatestVersion,
 			MinimumSupportedVersion: update.MinimumSupportedVersion,

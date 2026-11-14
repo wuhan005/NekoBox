@@ -16,15 +16,16 @@ import (
 	"github.com/wuhan005/NekoBox/internal/db"
 )
 
-// Keys of the predefined system settings, named after the static configuration they are migrated from.
+// Keys of the predefined system settings.
 const (
 	KeyICP               = "app.icp"
+	KeyAppUpdate         = "app.update"
 	KeyEnableTextCensor  = "security.enable_text_censor"
 	KeyDefaultAvatar     = "upload.default_avatar"
 	KeyDefaultBackground = "upload.default_background"
 )
 
-// defaults returns the predefined system settings, whose values are imported from the static configuration so that existing deployments keep their behavior.
+// defaults returns the values used to initialize missing system settings.
 func defaults() []db.SetSystemSettingOptions {
 	return []db.SetSystemSettingOptions{
 		{
@@ -32,6 +33,12 @@ func defaults() []db.SetSystemSettingOptions {
 			Type:        db.SystemSettingTypeString,
 			Value:       conf.App.ICP,
 			Description: "ICP license number shown in the site footer",
+		},
+		{
+			Key:         KeyAppUpdate,
+			Type:        db.SystemSettingTypeJSON,
+			Value:       "{}",
+			Description: "App version and update prompt policy",
 		},
 		{
 			Key:         KeyEnableTextCensor,
@@ -68,17 +75,14 @@ func Store() db.SystemSettingsStore {
 // Init enables the Redis cache unless client is nil, and creates the predefined system settings whose keys do not exist in the database yet.
 // It must be called after conf.Init and db.Init.
 func Init(ctx context.Context, client *redis.Client) error {
-	store = db.SystemSettings
+	systemSettings := db.SystemSettings
 	if client != nil {
-		store = newCachedStore(db.SystemSettings, client, cacheTTL)
+		systemSettings = newCachedStore(systemSettings, client, cacheTTL)
 	}
-	return initDefaults(ctx, store, defaults())
-}
-
-func initDefaults(ctx context.Context, store db.SystemSettingsStore, opts []db.SetSystemSettingOptions) error {
-	if err := store.CreateIfNotExist(ctx, opts); err != nil {
+	if err := systemSettings.CreateIfNotExist(ctx, defaults()); err != nil {
 		return errors.Wrap(err, "create default system settings")
 	}
+	store = systemSettings
 	return nil
 }
 

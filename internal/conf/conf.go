@@ -39,10 +39,6 @@ func Init() error {
 	}
 	App.ExternalURL = strings.TrimRight(App.ExternalURL, "/")
 
-	if err := loadAppUpdate(File.Section("app_update")); err != nil {
-		return err
-	}
-
 	if err := File.Section("security").MapTo(&Security); err != nil {
 		return errors.Wrap(err, "map 'security'")
 	}

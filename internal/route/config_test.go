@@ -74,12 +74,13 @@ func TestGlobalConfig(t *testing.T) {
 }
 
 func TestGlobalConfigAppUpdate(t *testing.T) {
-	update, redis, systemSettings := conf.AppUpdate, conf.Redis, db.SystemSettings
-	t.Cleanup(func() { conf.AppUpdate, conf.Redis, db.SystemSettings = update, redis, systemSettings })
+	redis, systemSettings := conf.Redis, db.SystemSettings
+	t.Cleanup(func() { conf.Redis, db.SystemSettings = redis, systemSettings })
 	conf.Redis.Addr = ""
-	db.SystemSettings = &memorySystemSettings{settings: map[string]*db.SystemSetting{
+	store := &memorySystemSettings{settings: map[string]*db.SystemSetting{
 		settings.KeyICP: {Key: settings.KeyICP, Type: db.SystemSettingTypeString, Value: "Example ICP"},
 	}}
+	db.SystemSettings = store
 
 	router, err := New(nil, nil)
 	require.NoError(t, err)
@@ -99,9 +100,15 @@ func TestGlobalConfigAppUpdate(t *testing.T) {
 		require.NotContains(t, w.Body.String(), `"appUpdate"`)
 	})
 
-	conf.AppUpdate.LatestVersion = "v1.10.0"
-	conf.AppUpdate.UpdateURL = "https://example.com/app"
-	conf.AppUpdate.ReleaseNotes = "错误修复"
+	t.Run("invalid policy leaves the public config available", func(t *testing.T) {
+		store.settings[settings.KeyAppUpdate] = &db.SystemSetting{
+			Key: settings.KeyAppUpdate, Type: db.SystemSettingTypeJSON,
+			Value: `{"latest_version":"v1.10.0","minimum_supported_version":"v1.8.0"}`,
+		}
+		w := getConfig(url.Values{"appVersion": {"v1.7.0"}})
+		require.Equal(t, http.StatusOK, w.Code)
+		require.NotContains(t, w.Body.String(), `"appUpdate"`)
+	})
 
 	for _, tt := range []struct {
 		name, version, minimum, status string
@@ -118,8 +125,17 @@ func TestGlobalConfigAppUpdate(t *testing.T) {
 		{"no minimum allows optional prompts", "v0.1.0", "", "optional", true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			conf.AppUpdate.MinimumSupportedVersion = tt.minimum
-			conf.AppUpdate.PromptEnabled = tt.promptEnabled
+			policy, err := json.Marshal(settings.AppUpdatePolicy{
+				LatestVersion:           "v1.10.0",
+				MinimumSupportedVersion: tt.minimum,
+				PromptEnabled:           tt.promptEnabled,
+				UpdateURL:               "https://example.com/app",
+				ReleaseNotes:            "错误修复",
+			})
+			require.NoError(t, err)
+			store.settings[settings.KeyAppUpdate] = &db.SystemSetting{
+				Key: settings.KeyAppUpdate, Type: db.SystemSettingTypeJSON, Value: string(policy),
+			}
 
 			query := url.Values{}
 			if tt.version != "" {
