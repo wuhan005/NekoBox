@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/go-redis/redis/extra/redisotel/v8"
 	"github.com/go-redis/redis/v8"
 	"github.com/sirupsen/logrus"
 	"github.com/uptrace/opentelemetry-go-extra/otellogrus"
@@ -26,6 +27,7 @@ import (
 	"github.com/wuhan005/NekoBox/internal/conf"
 	"github.com/wuhan005/NekoBox/internal/db"
 	"github.com/wuhan005/NekoBox/internal/route"
+	"github.com/wuhan005/NekoBox/internal/settings"
 )
 
 var Web = &cli.Command{
@@ -84,6 +86,20 @@ func runWeb(ctx *cli.Context) error {
 		return errors.Wrap(err, "get database connection pool")
 	}
 	defer func() { _ = sqlDB.Close() }()
+
+	var settingsRedis *redis.Client
+	if conf.Redis.Addr != "" {
+		settingsRedis = redis.NewClient(&redis.Options{
+			Addr:     conf.Redis.Addr,
+			Password: conf.Redis.Password,
+			DB:       0,
+		})
+		settingsRedis.AddHook(redisotel.NewTracingHook())
+		defer func() { _ = settingsRedis.Close() }()
+	}
+	if err := settings.Init(ctx.Context, settingsRedis); err != nil {
+		return errors.Wrap(err, "init system settings")
+	}
 
 	var notifications sync.WaitGroup
 	r, err := route.New(database, &notifications)

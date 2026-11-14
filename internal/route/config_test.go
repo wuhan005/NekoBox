@@ -1,6 +1,7 @@
 package route
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,42 +11,75 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/wuhan005/NekoBox/internal/conf"
+	"github.com/wuhan005/NekoBox/internal/db"
 	"github.com/wuhan005/NekoBox/internal/response"
+	"github.com/wuhan005/NekoBox/internal/settings"
 )
 
+// memorySystemSettings is an in-memory db.SystemSettingsStore that only supports Get.
+type memorySystemSettings struct {
+	db.SystemSettingsStore
+	settings map[string]*db.SystemSetting
+	readErr  error
+}
+
+func (s *memorySystemSettings) Get(_ context.Context, key string) (*db.SystemSetting, error) {
+	if s.readErr != nil {
+		return nil, s.readErr
+	}
+	setting, ok := s.settings[key]
+	if !ok {
+		return nil, db.ErrSystemSettingNotExist
+	}
+	return setting, nil
+}
+
 func TestGlobalConfig(t *testing.T) {
-	app, captcha, recaptcha, redis := conf.App, conf.Captcha, conf.Recaptcha, conf.Redis
-	t.Cleanup(func() { conf.App, conf.Captcha, conf.Recaptcha, conf.Redis = app, captcha, recaptcha, redis })
+	app, captcha, recaptcha, redis, systemSettings := conf.App, conf.Captcha, conf.Recaptcha, conf.Redis, db.SystemSettings
+	t.Cleanup(func() {
+		conf.App, conf.Captcha, conf.Recaptcha, conf.Redis, db.SystemSettings = app, captcha, recaptcha, redis, systemSettings
+	})
 	conf.App.ExternalURL = "https://box.example.com"
-	conf.App.ICP = "Example ICP"
+	conf.App.ICP = "Static ICP"
 	conf.Recaptcha.SiteKey = "public-key"
 	conf.Recaptcha.ServerKey = "private-key"
 	conf.Recaptcha.VerifyURL = "https://internal.example/verify"
 	conf.Redis.Addr = "" // Use the router's in-memory session store.
+	store := &memorySystemSettings{settings: map[string]*db.SystemSetting{
+		settings.KeyICP: {Key: settings.KeyICP, Type: db.SystemSettingTypeString, Value: "Example ICP"},
+	}}
+	db.SystemSettings = store
 
 	for _, tt := range []struct {
-		name, driver, domain, want string
+		name, driver, domain, icp, wantCaptcha string
+		readErr                                error
 	}{
-		{"default driver and domain", "", "", `{"type":"recaptcha","siteKey":"public-key","domain":"https://recaptcha.net"}`},
-		{"custom script domain", "recaptcha", "https://www.recaptcha.net", `{"type":"recaptcha","siteKey":"public-key","domain":"https://www.recaptcha.net"}`},
-		{"slide captcha", "go_captcha", "https://www.recaptcha.net", `{"type":"go_captcha"}`},
+		{"default driver and domain", "", "", "Example ICP", `{"type":"recaptcha","siteKey":"public-key","domain":"https://recaptcha.net"}`, nil},
+		{"custom script domain", "recaptcha", "https://www.recaptcha.net", "Example ICP", `{"type":"recaptcha","siteKey":"public-key","domain":"https://www.recaptcha.net"}`, nil},
+		{"slide captcha", "go_captcha", "https://www.recaptcha.net", "Example ICP", `{"type":"go_captcha"}`, nil},
+		{"settings read fails", "recaptcha", "", "", `{"type":"recaptcha","siteKey":"public-key","domain":"https://recaptcha.net"}`, context.DeadlineExceeded},
+		{"ICP key is missing", "go_captcha", "", "", `{"type":"go_captcha"}`, db.ErrSystemSettingNotExist},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			conf.Captcha.Type, conf.Recaptcha.Domain = tt.driver, tt.domain
+			store.readErr = tt.readErr
 			router, err := New(nil, nil)
 			require.NoError(t, err)
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/config", nil))
 			require.Equal(t, http.StatusOK, w.Code)
-			require.JSONEq(t, `{"data":{"externalURL":"https://box.example.com","icp":"Example ICP","captcha":`+tt.want+`}}`, w.Body.String())
+			require.JSONEq(t, `{"data":{"externalURL":"https://box.example.com","icp":"`+tt.icp+`","captcha":`+tt.wantCaptcha+`}}`, w.Body.String())
 		})
 	}
 }
 
 func TestGlobalConfigAppUpdate(t *testing.T) {
-	update, redis := conf.AppUpdate, conf.Redis
-	t.Cleanup(func() { conf.AppUpdate, conf.Redis = update, redis })
+	update, redis, systemSettings := conf.AppUpdate, conf.Redis, db.SystemSettings
+	t.Cleanup(func() { conf.AppUpdate, conf.Redis, db.SystemSettings = update, redis, systemSettings })
 	conf.Redis.Addr = ""
+	db.SystemSettings = &memorySystemSettings{settings: map[string]*db.SystemSetting{
+		settings.KeyICP: {Key: settings.KeyICP, Type: db.SystemSettingTypeString, Value: "Example ICP"},
+	}}
 
 	router, err := New(nil, nil)
 	require.NoError(t, err)
@@ -96,6 +130,7 @@ func TestGlobalConfigAppUpdate(t *testing.T) {
 			require.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 			var result struct{ Data response.GlobalConfig }
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &result))
+			require.Equal(t, "Example ICP", result.Data.ICP)
 			require.Equal(t, &response.AppUpdateConfig{
 				LatestVersion:           "v1.10.0",
 				MinimumSupportedVersion: tt.minimum,

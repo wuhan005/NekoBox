@@ -4,12 +4,14 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/sirupsen/logrus"
 	"golang.org/x/mod/semver"
 
 	"github.com/wuhan005/NekoBox/internal/captcha"
 	"github.com/wuhan005/NekoBox/internal/conf"
 	"github.com/wuhan005/NekoBox/internal/context"
 	"github.com/wuhan005/NekoBox/internal/response"
+	"github.com/wuhan005/NekoBox/internal/settings"
 )
 
 type ConfigHandler struct{}
@@ -38,9 +40,14 @@ func (*ConfigHandler) Get(ctx context.Context, v captcha.Verifier) error {
 		return ctx.Error(http.StatusBadRequest, "appVersion 必须为 va.b.c 格式")
 	}
 
+	icp, err := settings.GetString(ctx.Request().Context(), settings.KeyICP)
+	if err != nil {
+		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to get ICP setting")
+	}
+
 	config := response.GlobalConfig{
 		ExternalURL: conf.App.ExternalURL,
-		ICP:         conf.App.ICP,
+		ICP:         icp,
 		Captcha:     response.CaptchaConfig{Type: v.Type()},
 	}
 	if config.Captcha.Type == captcha.TypeRecaptcha {
