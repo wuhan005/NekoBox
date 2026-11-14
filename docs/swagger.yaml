@@ -1,5 +1,36 @@
 basePath: /api
 definitions:
+  AppUpdateConfig:
+    properties:
+      latestVersion:
+        example: v1.10.0
+        type: string
+      minimumSupportedVersion:
+        description: MinimumSupportedVersion is the oldest version that can continue
+          without updating.
+        example: v1.8.0
+        type: string
+      promptEnabled:
+        description: PromptEnabled controls optional update prompts.
+        type: boolean
+      releaseNotes:
+        type: string
+      status:
+        description: Status is required below the minimum, optional below the latest
+          when prompts are enabled, or none otherwise. It is omitted if no appVersion
+          is supplied.
+        enum:
+        - none
+        - optional
+        - required
+        type: string
+      updateURL:
+        description: UpdateURL opens the store, download page, or release page.
+        type: string
+    required:
+    - latestVersion
+    - promptEnabled
+    type: object
   CaptchaChallenge:
     properties:
       image:
@@ -53,6 +84,8 @@ definitions:
     type: object
   GlobalConfig:
     properties:
+      appUpdate:
+        $ref: '#/definitions/AppUpdateConfig'
       captcha:
         $ref: '#/definitions/CaptchaConfig'
       externalURL:
@@ -682,6 +715,12 @@ paths:
   /config:
     get:
       operationId: getGlobalConfig
+      parameters:
+      - description: Installed App version in va.b.c format, e.g. v1.8.0. Omit it
+          to fetch only the policy.
+        in: query
+        name: appVersion
+        type: string
       produces:
       - application/json
       responses:
@@ -689,6 +728,15 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/GlobalConfig'
+        "400":
+          description: Invalid query or appVersion
+          schema:
+            properties:
+              error:
+                type: integer
+              msg:
+                type: string
+            type: object
       summary: Get the public site configuration
       tags:
       - Config

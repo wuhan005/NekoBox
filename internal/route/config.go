@@ -1,6 +1,11 @@
 package route
 
 import (
+	"net/http"
+	"net/url"
+
+	"golang.org/x/mod/semver"
+
 	"github.com/wuhan005/NekoBox/internal/captcha"
 	"github.com/wuhan005/NekoBox/internal/conf"
 	"github.com/wuhan005/NekoBox/internal/context"
@@ -17,10 +22,22 @@ func NewConfigHandler() *ConfigHandler {
 // @Summary Get the public site configuration
 // @Tags Config
 // @Produce json
+// @Param appVersion query string false "Installed App version in va.b.c format, e.g. v1.8.0. Omit it to fetch only the policy."
 // @Success 200 {object} response.GlobalConfig
+// @Failure 400 {object} object{error=int,msg=string} "Invalid query or appVersion"
 // @ID getGlobalConfig
 // @Router /config [get]
 func (*ConfigHandler) Get(ctx context.Context, v captcha.Verifier) error {
+	ctx.ResponseWriter().Header().Set("Cache-Control", "no-store")
+	query, err := url.ParseQuery(ctx.Request().URL.RawQuery)
+	if err != nil {
+		return ctx.Error(http.StatusBadRequest, "查询参数格式无效")
+	}
+	appVersion := query.Get("appVersion")
+	if query.Has("appVersion") && (len(query["appVersion"]) != 1 || !conf.ValidAppVersion(appVersion)) {
+		return ctx.Error(http.StatusBadRequest, "appVersion 必须为 va.b.c 格式")
+	}
+
 	config := response.GlobalConfig{
 		ExternalURL: conf.App.ExternalURL,
 		ICP:         conf.App.ICP,
@@ -31,6 +48,25 @@ func (*ConfigHandler) Get(ctx context.Context, v captcha.Verifier) error {
 		config.Captcha.Domain = conf.Recaptcha.Domain
 		if config.Captcha.Domain == "" {
 			config.Captcha.Domain = "https://recaptcha.net"
+		}
+	}
+	if update := conf.AppUpdate; update.LatestVersion != "" {
+		config.AppUpdate = &response.AppUpdateConfig{
+			LatestVersion:           update.LatestVersion,
+			MinimumSupportedVersion: update.MinimumSupportedVersion,
+			PromptEnabled:           update.PromptEnabled,
+			UpdateURL:               update.UpdateURL,
+			ReleaseNotes:            update.ReleaseNotes,
+		}
+		if appVersion != "" {
+			switch {
+			case update.MinimumSupportedVersion != "" && semver.Compare(appVersion, update.MinimumSupportedVersion) < 0:
+				config.AppUpdate.Status = "required"
+			case update.PromptEnabled && semver.Compare(appVersion, update.LatestVersion) < 0:
+				config.AppUpdate.Status = "optional"
+			default:
+				config.AppUpdate.Status = "none"
+			}
 		}
 	}
 	return ctx.Success(config)

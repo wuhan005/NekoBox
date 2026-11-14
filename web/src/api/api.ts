@@ -10,6 +10,23 @@
  * ---------------------------------------------------------------
  */
 
+export interface AppUpdateConfig {
+  /** @example "v1.10.0" */
+  latestVersion: string;
+  /**
+   * MinimumSupportedVersion is the oldest version that can continue without updating.
+   * @example "v1.8.0"
+   */
+  minimumSupportedVersion?: string;
+  /** PromptEnabled controls optional update prompts. */
+  promptEnabled: boolean;
+  releaseNotes?: string;
+  /** Status is required below the minimum, optional below the latest when prompts are enabled, or none otherwise. It is omitted if no appVersion is supplied. */
+  status?: "none" | "optional" | "required";
+  /** UpdateURL opens the store, download page, or release page. */
+  updateURL?: string;
+}
+
 export interface CaptchaChallenge {
   image: string;
   key: string;
@@ -34,6 +51,7 @@ export interface ForgotPassword {
 }
 
 export interface GlobalConfig {
+  appUpdate?: AppUpdateConfig;
   captcha: CaptchaConfig;
   externalURL: string;
   icp: string;
@@ -612,10 +630,23 @@ export class Api<
      * @summary Get the public site configuration
      * @request GET:/config
      */
-    getGlobalConfig: (params: RequestParams = {}) =>
-      this.request<GetGlobalConfigData, any>({
+    getGlobalConfig: (
+      query?: {
+        /** Installed App version in va.b.c format, e.g. v1.8.0. Omit it to fetch only the policy. */
+        appVersion?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        GetGlobalConfigData,
+        {
+          error?: number;
+          msg?: string;
+        }
+      >({
         path: `/config`,
         method: "GET",
+        query: query,
         format: "json",
         ...params,
       }),
