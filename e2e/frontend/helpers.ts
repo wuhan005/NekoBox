@@ -4,7 +4,7 @@ export const avatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQ
 export const image = { name: 'first-answer.png', mimeType: 'image/png', buffer: Buffer.from(avatar.split(',')[1], 'base64') };
 export const profile = (domain: string) => ({
     uid: domain, domain, name: domain === 'alice' ? 'Alice' : 'Bob',
-    intro: 'Existing introduction', avatar, background: avatar, harassmentSetting: 'none',
+    intro: 'Existing introduction', avatar, background: avatar, harassmentSetting: 'none', features: {},
 });
 export const question = (id: number) => ({
     id, isOwner: true, content: `Question ${id}`, answer: `Answer ${id}`,

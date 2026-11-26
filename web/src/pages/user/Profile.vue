@@ -5,6 +5,7 @@
         :intro="profile.intro"
         :avatar="profile.avatar"
         :background="profile.background"
+        :show-pass-badge="profile.features?.avatar_badge === true"
     />
 
     <div>

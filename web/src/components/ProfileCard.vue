@@ -3,7 +3,16 @@
     <div class="profile-background uk-flex uk-flex-center uk-flex-middle uk-background-cover uk-light"
          :style="{backgroundImage: `url(${props.background})`}">
       <div class="uk-card-body uk-width-1-1 uk-text-break">
-        <img alt="avatar" class="uk-border-circle uk-box-shadow-large" :src="props.avatar" width="100" height="100"/>
+        <div class="profile-avatar">
+          <img alt="avatar" class="uk-border-circle uk-box-shadow-large" :src="props.avatar" width="100" height="100"/>
+          <span v-if="props.showPassBadge" class="pass-badge" role="img" aria-label="Neko Pass 会员" title="Neko Pass 会员">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 13V5a1 1 0 0 1 1.7-.7l4 4a11 11 0 0 1 6.6 0l4-4A1 1 0 0 1 21 5v8a9 8 0 0 1-18 0Z"/>
+              <path d="M8 13h.01m7.99 0h.01M11 17h2l-1 1Z"/>
+            </svg>
+          </span>
+        </div>
         <h3>
           <Skeleton>{{ props.name }}</Skeleton>
         </h3>
@@ -23,6 +32,7 @@ const props = defineProps({
   intro: String,
   avatar: String,
   background: String,
+  showPassBadge: Boolean,
 })
 </script>
 
@@ -32,5 +42,28 @@ const props = defineProps({
 }
 .uk-card-body {
   min-width: 0;
+}
+.profile-avatar {
+  display: inline-block;
+  position: relative;
+}
+.pass-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #5b3fc5;
+  color: #fff;
+}
+:global(html[data-theme="dark"]) .pass-badge {
+  border-color: #24242c;
+  background: #c7b7ff;
+  color: #2b1b60;
 }
 </style>

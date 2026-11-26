@@ -5,16 +5,13 @@
     <RouterLink :to="{name: 'pixel'}">画板</RouterLink> |
     <a href="https://github.com/wuhan005/NekoBox" target="_blank">GitHub</a>
     | <a href="https://support.qq.com/products/293656" target="_blank">吐槽反馈</a>
-    | <a :href="router.resolve({name: 'sponsor'}).href" @click.prevent="router.push({name: 'sponsor'})">我要打钱</a>
+    <!-- | <RouterLink :to="{name: 'pass'}">我要打钱</RouterLink> -->
   </p>
   <br/>
 </template>
 
 <script setup lang="ts">
-import {useRouter} from "vue-router";
 import {globalConfig} from "@/utils/config.ts";
-
-const router = useRouter()
 </script>
 
 <style scoped>

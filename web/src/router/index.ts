@@ -87,10 +87,11 @@ const allRoutes: Array<RouteRecordRaw> = [
         component: () => import('@/pages/general/Pixel.vue'),
     },
     {
-        path: '/sponsor',
-        name: 'sponsor',
+        path: '/pass',
+        name: 'pass',
         component: () => import('@/pages/general/Sponsor.vue'),
     },
+    {path: '/sponsor', redirect: {name: 'pass'}},
 
     {
         path: '/:pathMatch(.*)*',

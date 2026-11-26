@@ -1,0 +1,88 @@
+package db
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+	"gorm.io/datatypes"
+)
+
+func TestSubscriptionPeriods(t *testing.T) {
+	database, _ := newTestDB(t)
+	subscriptions := NewSubscriptionsStore(database)
+	userSubscriptions := NewUserSubscriptionsStore(database)
+	subscriptionFeatures := NewSubscriptionFeaturesStore(database)
+	ctx := context.Background()
+	require.NoError(t, subscriptions.SeedNekoPass(ctx))
+	plans, err := subscriptions.ListByCode(ctx, NekoPassCode)
+	require.NoError(t, err)
+	require.Len(t, plans, 2)
+	monthly, yearly := plans[0], plans[1]
+	require.Equal(t, SubscriptionPeriodMonth, monthly.Period)
+	require.Equal(t, int64(990), monthly.PriceCents)
+	require.Equal(t, SubscriptionPeriodYear, yearly.Period)
+	require.Equal(t, int64(9900), yearly.PriceCents)
+	for _, plan := range plans {
+		require.Empty(t, plan.CreemProductID)
+		require.False(t, plan.CanPurchase())
+	}
+	got, err := subscriptions.ByCodeAndPeriod(ctx, NekoPassCode, SubscriptionPeriodYear)
+	require.NoError(t, err)
+	require.Equal(t, yearly.ID, got.ID)
+	_, err = subscriptions.ByCodeAndPeriod(ctx, NekoPassCode, "week")
+	require.ErrorIs(t, err, ErrSubscriptionNotExist)
+	_, err = subscriptions.ByCreemProductID(ctx, "prod_unknown")
+	require.ErrorIs(t, err, ErrSubscriptionNotExist)
+	user := User{Domain: "pass-owner"}
+	require.NoError(t, database.Create(&user).Error)
+
+	paid := time.Date(2026, time.January, 31, 0, 30, 0, 0, passCalendar)
+	monthEnd := time.Date(2026, time.February, 28, 0, 30, 0, 0, passCalendar)
+	yearEnd := time.Date(2027, time.February, 28, 0, 30, 0, 0, passCalendar)
+	require.NoError(t, userSubscriptions.Grant(ctx, user.ID, monthly, "ord_month", paid))
+	require.NoError(t, userSubscriptions.Grant(ctx, user.ID, monthly, "ord_month", paid))
+	require.NoError(t, userSubscriptions.Grant(ctx, user.ID, yearly, "ord_year", paid.Add(time.Hour)))
+	require.Error(t, userSubscriptions.Grant(ctx, user.ID, Subscription{Code: NekoPassCode, Period: "week"}, "ord_week", paid))
+
+	var periods []UserSubscription
+	require.NoError(t, database.Order("starts_at").Find(&periods).Error)
+	require.Len(t, periods, 2)
+	require.Equal(t, monthly.ID, periods[0].SubscriptionID)
+	require.WithinDuration(t, paid, periods[0].StartsAt, 0)
+	require.WithinDuration(t, monthEnd, periods[0].EndsAt, 0)
+	require.Equal(t, yearly.ID, periods[1].SubscriptionID)
+	require.WithinDuration(t, monthEnd, periods[1].StartsAt, 0)
+	require.WithinDuration(t, yearEnd, periods[1].EndsAt, 0)
+
+	badgeFeatures := map[string]any{AvatarBadgeFeature: datatypes.JSON("true")}
+	emptyFeatures := map[string]any{}
+	for _, tt := range []struct {
+		at   time.Time
+		want map[string]any
+	}{
+		{paid.Add(-time.Second), emptyFeatures},
+		{paid, badgeFeatures},
+		{monthEnd, badgeFeatures},
+		{yearEnd.Add(-time.Second), badgeFeatures},
+		{yearEnd, emptyFeatures},
+	} {
+		features, err := subscriptionFeatures.ListForUser(ctx, user.ID, tt.at)
+		require.NoError(t, err)
+		require.Equal(t, tt.want, features, "at %v", tt.at)
+	}
+
+	require.NoError(t, database.Model(&monthly).Update("creem_product_id", "prod_test").Error)
+	require.NoError(t, subscriptions.SeedNekoPass(ctx))
+	updated, err := subscriptions.ByCreemProductID(ctx, "prod_test")
+	require.NoError(t, err)
+	require.Equal(t, monthly.ID, updated.ID)
+	require.False(t, updated.Enabled)
+	plans, err = subscriptions.ListByCode(ctx, NekoPassCode)
+	require.NoError(t, err)
+	require.Len(t, plans, 2)
+	features, err := subscriptionFeatures.ListForUser(ctx, user.ID, paid)
+	require.NoError(t, err)
+	require.Equal(t, badgeFeatures, features)
+}

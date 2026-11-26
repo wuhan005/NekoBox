@@ -41,6 +41,19 @@ definitions:
     required:
     - type
     type: object
+  CheckoutSubscription:
+    properties:
+      code:
+        type: string
+      period:
+        enum:
+        - month
+        - year
+        type: string
+    required:
+    - code
+    - period
+    type: object
   ForgotPassword:
     properties:
       captcha:
@@ -349,6 +362,51 @@ definitions:
     - password
     - repeatPassword
     type: object
+  SubscriptionCheckout:
+    properties:
+      url:
+        type: string
+    required:
+    - url
+    type: object
+  SubscriptionPlan:
+    properties:
+      code:
+        description: Code identifies the plan.
+        type: string
+      prices:
+        description: Prices lists the billing periods with a valid price, shortest
+          period first.
+        items:
+          $ref: '#/definitions/SubscriptionPrice'
+        type: array
+    required:
+    - code
+    - prices
+    type: object
+  SubscriptionPrice:
+    properties:
+      currency:
+        description: Currency is the ISO 4217 currency code of the price.
+        type: string
+      enabled:
+        description: Enabled reports whether the period can be checked out.
+        type: boolean
+      period:
+        description: Period is the length of time granted by one purchase.
+        enum:
+        - month
+        - year
+        type: string
+      priceCents:
+        description: PriceCents is the price in the smallest unit of the currency.
+        type: integer
+    required:
+    - currency
+    - enabled
+    - period
+    - priceCents
+    type: object
   ThemeSettings:
     properties:
       theme:
@@ -407,6 +465,9 @@ definitions:
         type: string
       domain:
         type: string
+      features:
+        additionalProperties: {}
+        type: object
       harassmentSetting:
         enum:
         - none
@@ -422,6 +483,7 @@ definitions:
     - avatar
     - background
     - domain
+    - features
     - harassmentSetting
     - intro
     - name
@@ -1200,6 +1262,81 @@ paths:
       summary: Update the color theme of the signed-in user
       tags:
       - Settings
+  /subscription/checkout:
+    post:
+      consumes:
+      - application/json
+      operationId: createSubscriptionCheckout
+      parameters:
+      - description: Subscription plan
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/CheckoutSubscription'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SubscriptionCheckout'
+        "400":
+          description: Invalid request body or unknown billing period
+          schema:
+            type: string
+        "401":
+          description: Sign-in required
+          schema:
+            type: string
+        "404":
+          description: Subscription not found
+          schema:
+            type: string
+        "500":
+          description: Internal server error
+          schema:
+            type: string
+        "502":
+          description: Creem checkout unavailable
+          schema:
+            type: string
+        "503":
+          description: Subscription unavailable
+          schema:
+            type: string
+      security:
+      - SessionToken: []
+      summary: Create a subscription checkout
+      tags:
+      - Subscriptions
+  /subscription/plans/{code}:
+    get:
+      operationId: getSubscriptionPlan
+      parameters:
+      - description: Subscription plan code
+        in: path
+        name: code
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SubscriptionPlan'
+        "404":
+          description: Subscription not found
+          schema:
+            type: string
+        "500":
+          description: Internal server error
+          schema:
+            type: string
+      summary: Get a subscription plan
+      tags:
+      - Subscriptions
   /users/{domain}/profile:
     get:
       operationId: getUserProfile

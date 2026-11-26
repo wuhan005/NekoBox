@@ -73,6 +73,13 @@ func (*UserHandler) OwnerRequired(ctx context.Context, pageUser *db.User) error 
 // @ID getUserProfile
 // @Router /users/{domain}/profile [get]
 func (*UserHandler) Profile(ctx context.Context, pageUser *db.User) error {
+	requestContext := ctx.Request().Context()
+	features, err := db.SubscriptionFeatures.ListForUser(requestContext, pageUser.ID, dbutil.Now())
+	if err != nil {
+		logrus.WithContext(requestContext).WithError(err).Error("Failed to list subscription features")
+		features = map[string]any{}
+	}
+
 	return ctx.Success(&response.UserProfile{
 		UID:               pageUser.UID,
 		Name:              pageUser.Name,
@@ -81,6 +88,7 @@ func (*UserHandler) Profile(ctx context.Context, pageUser *db.User) error {
 		Background:        pageUser.Background,
 		Intro:             pageUser.Intro,
 		HarassmentSetting: string(pageUser.EffectiveHarassmentSetting()),
+		Features:          features,
 	})
 }
 

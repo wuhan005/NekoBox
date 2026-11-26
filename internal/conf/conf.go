@@ -96,6 +96,10 @@ func Init() error {
 		return errors.Wrap(err, "map 'mail'")
 	}
 
+	if err := File.Section("creem").MapTo(&Creem); err != nil {
+		return errors.Wrap(err, "map 'creem'")
+	}
+
 	serviceSections := File.Section("service").ChildSections()
 	for _, serviceSection := range serviceSections {
 		serviceSection := serviceSection

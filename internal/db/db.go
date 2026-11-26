@@ -5,6 +5,8 @@
 package db
 
 import (
+	"context"
+
 	"github.com/cockroachdb/errors"
 	"github.com/uptrace/opentelemetry-go-extra/otelgorm"
 	"gorm.io/driver/mysql"
@@ -16,6 +18,7 @@ import (
 
 var AllTables = []interface{}{
 	&User{}, &Question{}, &CensorLog{}, &UploadImage{}, &UploadImageQuestion{}, &SystemSetting{},
+	&Subscription{}, &UserSubscription{}, &SubscriptionFeature{},
 }
 
 func Init(typ, dsn string) (*gorm.DB, error) {
@@ -46,6 +49,13 @@ func Init(typ, dsn string) (*gorm.DB, error) {
 	CensorLogs = NewCensorLogsStore(db)
 	UploadImages = NewUploadImagesStore(db)
 	SystemSettings = NewSystemSettingsStore(db)
+	Subscriptions = NewSubscriptionsStore(db)
+	UserSubscriptions = NewUserSubscriptionsStore(db)
+	SubscriptionFeatures = NewSubscriptionFeaturesStore(db)
+
+	if err := Subscriptions.SeedNekoPass(context.Background()); err != nil {
+		return nil, errors.Wrap(err, "seed Neko Pass")
+	}
 
 	if err := db.Use(otelgorm.NewPlugin(
 		otelgorm.WithDBName(conf.Database.Name),
