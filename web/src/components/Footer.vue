@@ -3,7 +3,8 @@
     <nav aria-label="页脚导航">
       <RouterLink :to="{name: 'pixel'}">画板</RouterLink> |
       <a href="https://github.com/wuhan005/NekoBox" target="_blank">GitHub</a> |
-      <a href="https://support.qq.com/products/293656" target="_blank">吐槽反馈</a>
+      <a href="https://support.qq.com/products/293656" target="_blank">吐槽反馈</a> |
+      <RouterLink :to="{name: 'sponsor'}">我要打钱</RouterLink>
     </nav>
     <div class="footer-details uk-text-right">
       <p class="uk-margin-remove">Made with ❤️ by E99p1ant. {{ globalConfig?.icp }}</p>

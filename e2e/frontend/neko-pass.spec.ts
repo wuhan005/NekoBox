@@ -59,7 +59,6 @@ test('Neko Pass opens Creem checkout and shows the badge on an eligible profile'
     });
 
     await page.goto('/pass');
-    await expect(page.getByRole('link', {name: '我要打钱'})).toHaveCount(0);
     await page.getByRole('button', {name: '年付'}).click();
     await expect(page.getByRole('button', {name: '即将上线'})).toBeDisabled();
     await page.getByRole('button', {name: '月付'}).click();
@@ -70,8 +69,7 @@ test('Neko Pass opens Creem checkout and shows the badge on an eligible profile'
     const extraFeature = {limit: 12, modes: ['compact', 'expanded']};
     let features: Record<string, unknown> = {avatar_badge: true, extra_feature: extraFeature};
     await page.route('**/api/users/alice/profile', route => respond(route, {...profile('alice'), features}));
-    await page.goto('/sponsor?checkout=returned#app');
-    await expect(page).toHaveURL('/pass?checkout=returned#app');
+    await page.goto('/pass?checkout=returned');
     await page.getByRole('link', {name: '查看我的提问箱'}).click();
     const badge = page.getByRole('img', {name: 'Neko Pass 会员'});
     await expect(badge).toBeVisible();
@@ -80,4 +78,17 @@ test('Neko Pass opens Creem checkout and shows the badge on an eligible profile'
     await page.reload();
     await expect(page.getByRole('heading', {name: 'Alice'})).toBeVisible();
     await expect(badge).toHaveCount(0);
+});
+
+test('the footer links to the original sponsor page', async ({page, baseURL}) => {
+    await mockFrontend({page, baseURL});
+    await page.route('https://json.n3ko.cc/nekobox-sponsor/index.json', route => respond(route, [
+        {content: '<tr><td>Test sponsor</td></tr>'},
+    ]));
+
+    await page.goto('/terms');
+    await page.getByRole('link', {name: '我要打钱'}).click();
+    await expect(page).toHaveURL('/sponsor');
+    await expect(page.getByText('谢谢老板 Thanks♪(･ω･)ﾉ', {exact: true})).toBeVisible();
+    await expect(page.getByRole('cell', {name: 'Test sponsor'})).toBeVisible();
 });

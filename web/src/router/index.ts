@@ -90,9 +90,13 @@ const allRoutes: Array<RouteRecordRaw> = [
     {
         path: '/pass',
         name: 'pass',
+        component: () => import('@/pages/general/Pass.vue'),
+    },
+    {
+        path: '/sponsor',
+        name: 'sponsor',
         component: () => import('@/pages/general/Sponsor.vue'),
     },
-    {path: '/sponsor', redirect: {name: 'pass'}},
     {
         path: '/terms',
         name: 'terms',
