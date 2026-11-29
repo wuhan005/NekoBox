@@ -3,9 +3,10 @@ package response
 import "github.com/wuhan005/NekoBox/internal/captcha"
 
 type GlobalConfig struct {
-	ExternalURL string        `json:"externalURL"`
-	ICP         string        `json:"icp"`
-	Captcha     CaptchaConfig `json:"captcha"`
+	ExternalURL string           `json:"externalURL"`
+	ICP         string           `json:"icp"`
+	Captcha     CaptchaConfig    `json:"captcha"`
+	AppUpdate   *AppUpdateConfig `json:"appUpdate,omitempty"`
 } // @name GlobalConfig
 
 type CaptchaConfig struct {
@@ -15,3 +16,16 @@ type CaptchaConfig struct {
 	// Domain is the origin used to load the reCAPTCHA script.
 	Domain string `json:"domain,omitempty"`
 } // @name CaptchaConfig
+
+type AppUpdateConfig struct {
+	LatestVersion string `json:"latestVersion" example:"v1.10.0"`
+	// MinimumSupportedVersion is the oldest version that can continue without updating.
+	MinimumSupportedVersion string `json:"minimumSupportedVersion,omitempty" example:"v1.8.0"`
+	// PromptEnabled controls optional update prompts.
+	PromptEnabled bool `json:"promptEnabled"`
+	// UpdateURL opens the store, download page, or release page.
+	UpdateURL    string `json:"updateURL,omitempty"`
+	ReleaseNotes string `json:"releaseNotes,omitempty"`
+	// Status is required below the minimum, optional below the latest when prompts are enabled, or none otherwise. It is omitted if no appVersion is supplied.
+	Status string `json:"status,omitempty" enums:"none,optional,required"`
+} // @name AppUpdateConfig

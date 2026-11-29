@@ -30,10 +30,10 @@ func TestSettings(t *testing.T) {
 	testDB, cleanup := dbutil.NewTestDB(t, db.AllTables...)
 	ctx := context.Background()
 
-	store := db.NewSystemSettingsStore(testDB)
-	previousStore := db.SystemSettings
-	db.SystemSettings = store
-	t.Cleanup(func() { db.SystemSettings = previousStore })
+	systemSettings := db.NewSystemSettingsStore(testDB)
+	previousDB, previousStore := db.SystemSettings, store
+	db.SystemSettings = systemSettings
+	t.Cleanup(func() { db.SystemSettings, store = previousDB, previousStore })
 
 	for _, tc := range []struct {
 		name string
@@ -44,11 +44,12 @@ func TestSettings(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Cleanup(func() {
+				store = previousStore
 				if err := cleanup("system_settings"); err != nil {
 					t.Fatal(err)
 				}
 			})
-			tc.test(t, ctx, store)
+			tc.test(t, ctx, systemSettings)
 		})
 	}
 }
@@ -56,12 +57,11 @@ func TestSettings(t *testing.T) {
 func testSettingsInit(t *testing.T, ctx context.Context, store db.SystemSettingsStore) {
 	setStaticConf(t, "Example ICP", true)
 
-	err := initDefaults(ctx, store, defaults())
+	err := Init(ctx, nil)
 	require.Nil(t, err)
 
 	got, err := store.List(ctx)
 	require.Nil(t, err)
-	require.Len(t, got, len(defaults()))
 
 	values := make(map[string]string, len(got))
 	for _, setting := range got {
@@ -69,6 +69,7 @@ func testSettingsInit(t *testing.T, ctx context.Context, store db.SystemSettings
 	}
 	require.Equal(t, map[string]string{
 		KeyICP:               "Example ICP",
+		KeyAppUpdate:         "{}",
 		KeyEnableTextCensor:  "true",
 		KeyDefaultAvatar:     "https://example.com/avatar.png",
 		KeyDefaultBackground: "https://example.com/background.png",
@@ -81,9 +82,12 @@ func testSettingsInit(t *testing.T, ctx context.Context, store db.SystemSettings
 			Value: "false",
 		})
 		require.Nil(t, err)
+		require.NoError(t, store.Set(ctx, db.SetSystemSettingOptions{
+			Key: KeyAppUpdate, Type: db.SystemSettingTypeJSON, Value: `{"latest_version":"v2.0.0"}`,
+		}))
 
 		setStaticConf(t, "Changed ICP", true)
-		err = initDefaults(ctx, store, defaults())
+		err = Init(ctx, nil)
 		require.Nil(t, err)
 
 		icp, err := GetString(ctx, KeyICP)
@@ -93,6 +97,10 @@ func testSettingsInit(t *testing.T, ctx context.Context, store db.SystemSettings
 		enableTextCensor, err := GetBool(ctx, KeyEnableTextCensor)
 		require.Nil(t, err)
 		require.False(t, enableTextCensor)
+
+		update, err := GetAppUpdate(ctx)
+		require.NoError(t, err)
+		require.Equal(t, AppUpdatePolicy{LatestVersion: "v2.0.0"}, update)
 	})
 }
 

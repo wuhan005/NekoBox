@@ -397,11 +397,33 @@
                 ],
                 "summary": "Get the public site configuration",
                 "operationId": "getGlobalConfig",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Installed App version in va.b.c format, e.g. v1.8.0. Omit it to fetch only the policy.",
+                        "name": "appVersion",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/GlobalConfig"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query or appVersion",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "integer"
+                                },
+                                "msg": {
+                                    "type": "string"
+                                }
+                            }
                         }
                     }
                 }
@@ -1382,6 +1404,44 @@
         }
     },
     "definitions": {
+        "AppUpdateConfig": {
+            "type": "object",
+            "required": [
+                "latestVersion",
+                "promptEnabled"
+            ],
+            "properties": {
+                "latestVersion": {
+                    "type": "string",
+                    "example": "v1.10.0"
+                },
+                "minimumSupportedVersion": {
+                    "description": "MinimumSupportedVersion is the oldest version that can continue without updating.",
+                    "type": "string",
+                    "example": "v1.8.0"
+                },
+                "promptEnabled": {
+                    "description": "PromptEnabled controls optional update prompts.",
+                    "type": "boolean"
+                },
+                "releaseNotes": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status is required below the minimum, optional below the latest when prompts are enabled, or none otherwise. It is omitted if no appVersion is supplied.",
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "optional",
+                        "required"
+                    ]
+                },
+                "updateURL": {
+                    "description": "UpdateURL opens the store, download page, or release page.",
+                    "type": "string"
+                }
+            }
+        },
         "CaptchaChallenge": {
             "type": "object",
             "required": [
@@ -1463,6 +1523,9 @@
                 "icp"
             ],
             "properties": {
+                "appUpdate": {
+                    "$ref": "#/definitions/AppUpdateConfig"
+                },
                 "captcha": {
                     "$ref": "#/definitions/CaptchaConfig"
                 },

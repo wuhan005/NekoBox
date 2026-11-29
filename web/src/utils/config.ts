@@ -9,7 +9,7 @@ let configPromise: Promise<GlobalConfig> | undefined
 
 // Share the request across the app and allow retries after a failed load.
 export function loadGlobalConfig(): Promise<GlobalConfig> {
-    return configPromise ??= api.config.getGlobalConfig({timeout: 15000})
+    return configPromise ??= api.config.getGlobalConfig(undefined, {timeout: 15000})
         .then(({data: config}) => {
             const driver = config?.captcha?.type
             if (driver !== 'recaptcha' && driver !== 'go_captcha') {
