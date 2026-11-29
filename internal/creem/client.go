@@ -69,7 +69,7 @@ func (c *Client) CreateCheckout(ctx context.Context, opts CreateCheckoutOptions)
 	}
 	checkoutURL, err := url.Parse(checkout.URL)
 	if err != nil || checkoutURL.Scheme != "https" || checkoutURL.Hostname() == "" || checkoutURL.User != nil {
-		return Checkout{}, errors.New("Creem did not return an HTTPS checkout URL")
+		return Checkout{}, errors.New("creem did not return an HTTPS checkout URL")
 	}
 	return checkout, nil
 }
@@ -93,9 +93,9 @@ func (c *Client) request(ctx context.Context, method, path string, payload, resu
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("Creem %s returned HTTP %d", method, resp.StatusCode)
+		return fmt.Errorf("creem %s returned HTTP %d", method, resp.StatusCode)
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(result)
 }
