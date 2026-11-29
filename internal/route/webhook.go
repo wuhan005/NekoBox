@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/sirupsen/logrus"
@@ -43,10 +42,17 @@ func (*WebhookHandler) Creem(ctx context.Context) error {
 	if err != nil {
 		return ctx.Error(http.StatusBadRequest, "无效的回调请求")
 	}
-	if event.Type != creem.EventCheckoutCompleted {
+	switch event.Type {
+	case creem.EventCheckoutCompleted:
+		return handleCreemCheckout(ctx, event)
+	case creem.EventRefundCreated:
+		return handleCreemRefund(ctx, event)
+	default:
 		return ctx.Success()
 	}
+}
 
+func handleCreemCheckout(ctx context.Context, event creem.WebhookEvent) error {
 	checkout, err := event.CompletedCheckout()
 	if err != nil {
 		return ctx.Error(http.StatusBadRequest, "无效的回调请求")
@@ -63,16 +69,37 @@ func (*WebhookHandler) Creem(ctx context.Context) error {
 	if err != nil || userID == 0 || !hmac.Equal([]byte(reference), []byte(creemUserReference(userIDText, productID))) {
 		return ctx.Success()
 	}
-	if checkout.Order.ID == "" || event.CreatedAt <= 0 {
+	if checkout.Order.ID == "" || checkout.Order.CreatedAt.IsZero() {
 		return ctx.Error(http.StatusBadRequest, "付款订单信息不完整")
 	}
 
-	plan, err := db.Subscriptions.ByCreemProductID(request.Context(), productID)
+	requestContext := ctx.Request().Context()
+	plan, err := db.Subscriptions.ByCreemProductID(requestContext, productID)
 	if err == nil {
-		err = db.UserSubscriptions.Grant(request.Context(), uint(userID), plan, checkout.Order.ID, time.UnixMilli(event.CreatedAt))
+		err = db.UserSubscriptions.Grant(requestContext, uint(userID), plan, checkout.Order.ID, checkout.Order.CreatedAt)
 	}
 	if err != nil {
-		logrus.WithContext(request.Context()).WithError(err).Error("Failed to grant subscription period")
+		logrus.WithContext(requestContext).WithError(err).Error("Failed to grant subscription period")
+		return ctx.ServerError()
+	}
+	return ctx.Success()
+}
+
+func handleCreemRefund(ctx context.Context, event creem.WebhookEvent) error {
+	refund, err := event.Refund()
+	if err != nil {
+		return ctx.Error(http.StatusBadRequest, "无效的回调请求")
+	}
+	if !refund.IsFull() {
+		return ctx.Success()
+	}
+	orderID := refund.Transaction.OrderID
+	if orderID == "" {
+		return ctx.Error(http.StatusBadRequest, "退款订单信息不完整")
+	}
+	requestContext := ctx.Request().Context()
+	if err := db.SubscriptionRefunds.CreateIfNotExist(requestContext, orderID); err != nil {
+		logrus.WithContext(requestContext).WithField("creem_order_id", orderID).WithError(err).Error("Failed to record subscription refund")
 		return ctx.ServerError()
 	}
 	return ctx.Success()

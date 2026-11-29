@@ -18,7 +18,7 @@ import (
 
 var AllTables = []interface{}{
 	&User{}, &Question{}, &CensorLog{}, &UploadImage{}, &UploadImageQuestion{}, &SystemSetting{},
-	&Subscription{}, &UserSubscription{}, &SubscriptionFeature{},
+	&Subscription{}, &UserSubscription{}, &SubscriptionRefund{}, &SubscriptionFeature{},
 }
 
 func Init(typ, dsn string) (*gorm.DB, error) {
@@ -51,6 +51,7 @@ func Init(typ, dsn string) (*gorm.DB, error) {
 	SystemSettings = NewSystemSettingsStore(db)
 	Subscriptions = NewSubscriptionsStore(db)
 	UserSubscriptions = NewUserSubscriptionsStore(db)
+	SubscriptionRefunds = NewSubscriptionRefundsStore(db)
 	SubscriptionFeatures = NewSubscriptionFeaturesStore(db)
 
 	if err := Subscriptions.SeedNekoPass(context.Background()); err != nil {

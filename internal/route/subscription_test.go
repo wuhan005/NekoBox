@@ -29,18 +29,21 @@ type creemTestTransport func(*http.Request) (*http.Response, error)
 func (f creemTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
-	database, _ := dbutil.NewTestDB(t, &db.User{}, &db.Subscription{}, &db.UserSubscription{}, &db.SubscriptionFeature{})
+	database, _ := dbutil.NewTestDB(t, &db.User{}, &db.Subscription{}, &db.UserSubscription{}, &db.SubscriptionRefund{}, &db.SubscriptionFeature{})
 	users, creem, app, captcha, recaptcha, redis, transport := db.Users, conf.Creem, conf.App, conf.Captcha, conf.Recaptcha, conf.Redis, creemTransport
 	subscriptions, userSubscriptions, subscriptionFeatures := db.Subscriptions, db.UserSubscriptions, db.SubscriptionFeatures
+	subscriptionRefunds := db.SubscriptionRefunds
 	systemSettings := db.SystemSettings
 	t.Cleanup(func() {
 		db.Users, conf.Creem, conf.App, conf.Captcha, conf.Recaptcha, conf.Redis, creemTransport = users, creem, app, captcha, recaptcha, redis, transport
 		db.Subscriptions, db.UserSubscriptions, db.SubscriptionFeatures = subscriptions, userSubscriptions, subscriptionFeatures
+		db.SubscriptionRefunds = subscriptionRefunds
 		db.SystemSettings = systemSettings
 	})
 	db.Users = db.NewUsersStore(database)
 	db.Subscriptions = db.NewSubscriptionsStore(database)
 	db.UserSubscriptions = db.NewUserSubscriptionsStore(database)
+	db.SubscriptionRefunds = db.NewSubscriptionRefundsStore(database)
 	db.SubscriptionFeatures = db.NewSubscriptionFeaturesStore(database)
 	db.SystemSettings = &memorySystemSettings{}
 	conf.Creem = conf.CreemConfig{APIKey: "creem_test_mock", WebhookSecret: "test-secret"}
@@ -183,12 +186,13 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &payload))
 		return payload.Data
 	}
-	paidAt := time.Now().Add(-time.Hour).Truncate(time.Millisecond)
-	event := func(orderID, product, ref string) string {
+	paidAt := time.Now().Add(-time.Hour).Truncate(time.Millisecond).UTC()
+	eventAt := paidAt.Add(30 * time.Minute)
+	event := func(orderID, product, ref string, deliveredAt time.Time) string {
 		return fmt.Sprintf(`{"eventType":"checkout.completed","created_at":%d,"object":{"status":"completed",
-			"order":{"id":%q,"product":%q,"status":"paid"},
+			"order":{"id":%q,"product":%q,"status":"paid","created_at":%q},
 			"product":{"id":%q,"billing_type":"onetime"},
-			"metadata":{"nekobox_reference":%q}}}`, paidAt.UnixMilli(), orderID, product, product, ref)
+			"metadata":{"nekobox_reference":%q}}}`, deliveredAt.UnixMilli(), orderID, product, paidAt.Format(time.RFC3339Nano), product, ref)
 	}
 	sign := func(body string) string {
 		mac := hmac.New(sha256.New, []byte(conf.Creem.WebhookSecret))
@@ -197,15 +201,15 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	}
 	const webhookPath = "/api/webhook/creem"
 	reference := references[productID]
-	valid := event("ord_pass", productID, reference)
-	tamperedReference := event("ord_tampered", productID, references[otherProductID])
+	valid := event("ord_pass", productID, reference, eventAt)
+	tamperedReference := event("ord_tampered", productID, references[otherProductID], eventAt)
 	require.Equal(t, http.StatusUnauthorized, send(http.MethodPost, webhookPath, "", valid, "00").Code)
 	require.Equal(t, http.StatusOK, send(http.MethodPost, webhookPath, "", tamperedReference, sign(tamperedReference)).Code)
 	unrelated := `{"eventType":"subscription.active","object":{"product":"prod_pass"}}`
 	require.Equal(t, http.StatusOK, send(http.MethodPost, webhookPath, "", unrelated, sign(unrelated)).Code)
 	require.Equal(t, map[string]any{}, profile().Features)
 
-	otherOrder := event("ord_other", otherProductID, references[otherProductID])
+	otherOrder := event("ord_other", otherProductID, references[otherProductID], eventAt)
 	require.Equal(t, http.StatusOK, send(http.MethodPost, webhookPath, "", otherOrder, sign(otherOrder)).Code)
 	var otherPeriod db.UserSubscription
 	require.NoError(t, database.Where("creem_order_id = ?", "ord_other").Take(&otherPeriod).Error)
@@ -213,7 +217,8 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	require.Equal(t, map[string]any{extraFeature: "basic"}, profile().Features)
 
 	results := make(chan int, 3)
-	for _, body := range []string{valid, valid, event("ord_next", productID, reference)} {
+	resend := event("ord_pass", productID, reference, eventAt.Add(15*time.Minute))
+	for _, body := range []string{valid, resend, event("ord_next", productID, reference, eventAt)} {
 		go func() { results <- send(http.MethodPost, webhookPath, "", body, sign(body)).Code }()
 	}
 	for range 3 {
@@ -228,4 +233,34 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	require.Len(t, periods, 2)
 	require.WithinDuration(t, paidAt, periods[0].StartsAt, 0)
 	require.WithinDuration(t, periods[0].EndsAt, periods[1].StartsAt, 0)
+
+	refund := func(orderID, status string, refundedAmount int) string {
+		return fmt.Sprintf(`{"eventType":"refund.created","object":{"status":%q,"refund_amount":250,
+			"transaction":{"order":%q,"amount_paid":%d,"refunded_amount":%d}}}`, status, orderID, priceCents, refundedAmount)
+	}
+	sendWebhook := func(body string) {
+		t.Helper()
+		w := send(http.MethodPost, webhookPath, "", body, sign(body))
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	}
+	activeOrder, nextOrder := periods[0].CreemOrderID, periods[1].CreemOrderID
+	fullRefund := refund(activeOrder, "succeeded", priceCents)
+	require.Equal(t, http.StatusUnauthorized, send(http.MethodPost, webhookPath, "", fullRefund, "00").Code)
+	sendWebhook(refund(activeOrder, "pending", priceCents))
+	sendWebhook(refund(activeOrder, "succeeded", 250))
+	sendWebhook(refund(nextOrder, "succeeded", priceCents))
+	require.Equal(t, true, profile().Features["avatar_badge"])
+	sendWebhook(fullRefund)
+	sendWebhook(fullRefund)
+	require.Equal(t, map[string]any{extraFeature: "basic"}, profile().Features)
+
+	sendWebhook(refund("ord_refunded_first", "succeeded", priceCents))
+	sendWebhook(event("ord_refunded_first", productID, reference, eventAt))
+	require.Equal(t, map[string]any{extraFeature: "basic"}, profile().Features)
+
+	sendWebhook(event("ord_renewal", productID, reference, eventAt))
+	var renewal db.UserSubscription
+	require.NoError(t, database.Where("creem_order_id = ?", "ord_renewal").Take(&renewal).Error)
+	require.WithinDuration(t, paidAt, renewal.StartsAt, 0)
+	require.Equal(t, true, profile().Features["avatar_badge"])
 }

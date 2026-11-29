@@ -12,7 +12,7 @@ import (
 var UserSubscriptions UserSubscriptionsStore
 
 type UserSubscriptionsStore interface {
-	// Grant adds one billing period of the plan, starting after the latest period of any plan sharing its code.
+	// Grant adds one billing period after the latest period that has not been refunded for any plan sharing its code.
 	Grant(ctx context.Context, userID uint, plan Subscription, orderID string, paidAt time.Time) error
 }
 
@@ -53,6 +53,7 @@ func (db *userSubscriptions) Grant(ctx context.Context, userID uint, plan Subscr
 			Select("user_subscriptions.ends_at").
 			Joins("JOIN subscriptions ON subscriptions.id = user_subscriptions.subscription_id").
 			Where("user_subscriptions.user_id = ? AND subscriptions.code = ?", userID, plan.Code).
+			Scopes(excludeRefundedSubscriptions).
 			Order("user_subscriptions.ends_at DESC").Limit(1).Scan(&latest).Error; err != nil {
 			return err
 		}

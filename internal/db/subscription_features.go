@@ -45,6 +45,7 @@ func (db *subscriptionFeatures) ListForUser(ctx context.Context, userID uint, no
 		Joins("JOIN subscription_features ON subscription_features.subscription_id = user_subscriptions.subscription_id").
 		Where("user_subscriptions.user_id = ?", userID).
 		Where("user_subscriptions.starts_at <= ? AND user_subscriptions.ends_at > ?", now, now).
+		Scopes(excludeRefundedSubscriptions).
 		Order("user_subscriptions.starts_at DESC, user_subscriptions.id DESC").
 		Scan(&rows).Error
 	if err != nil {
