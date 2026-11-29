@@ -68,6 +68,9 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	} {
 		require.NoError(t, db.SubscriptionFeatures.CreateIfNotExist(ctx, feature))
 	}
+	require.NoError(t, database.Create(&db.Subscription{
+		Code: db.NekoPassCode, Period: "week", Name: "Unsupported billing period", Currency: "USD", PriceCents: priceCents,
+	}).Error)
 
 	verifier := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"success":true}`))
@@ -81,9 +84,13 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	references := map[string]string{}
 	expectedProduct, billingType := productID, "onetime"
 	creemPriceCents, creemCurrency := int64(priceCents), "USD"
+	var unavailableMethod string
 	creemTransport = creemTestTransport(func(r *http.Request) (*http.Response, error) {
 		require.Equal(t, "test-api.creem.io", r.URL.Host)
 		require.Equal(t, conf.Creem.APIKey, r.Header.Get("x-api-key"))
+		if r.Method == unavailableMethod {
+			return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody}, nil
+		}
 		var body string
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/products/" + expectedProduct:
@@ -126,6 +133,7 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 		return w
 	}
 	const checkoutPath = "/api/subscription/checkout"
+	const webhookPath = "/api/webhook/creem"
 	const passCheckoutBody = `{"code":"neko_pass","period":"month"}`
 	require.Equal(t, http.StatusUnauthorized, send(http.MethodPost, checkoutPath, "", passCheckoutBody, "").Code)
 	signIn := send(http.MethodPost, "/api/auth/sign-in", "", `{"email":"pass@example.test","password":"test-password","captcha":"test"}`, "")
@@ -154,6 +162,8 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	conf.Creem.WebhookSecret = ""
 	monthlyPrice.Enabled = false
 	require.Equal(t, response.SubscriptionPlan{Code: db.NekoPassCode, Prices: []response.SubscriptionPrice{monthlyPrice, yearlyPrice}}, getPlan())
+	require.Equal(t, http.StatusServiceUnavailable, send(http.MethodPost, checkoutPath, auth.Data.SessionID, passCheckoutBody, "").Code)
+	require.Equal(t, http.StatusServiceUnavailable, send(http.MethodPost, webhookPath, "", `{}`, "").Code)
 	conf.Creem.WebhookSecret = "test-secret"
 	require.Equal(t, http.StatusServiceUnavailable,
 		send(http.MethodPost, checkoutPath, auth.Data.SessionID, `{"code":"neko_pass","period":"year"}`, "").Code)
@@ -163,6 +173,13 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	creemPriceCents, creemCurrency = priceCents, "EUR"
 	require.Equal(t, http.StatusBadGateway, send(http.MethodPost, checkoutPath, auth.Data.SessionID, passCheckoutBody, "").Code)
 	creemCurrency = "USD"
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		unavailableMethod = method
+		w := send(http.MethodPost, checkoutPath, auth.Data.SessionID, passCheckoutBody, "")
+		require.Equal(t, http.StatusBadGateway, w.Code, w.Body.String())
+		require.JSONEq(t, `{"error":502,"msg":"暂时无法打开付款页面，请稍后再试"}`, w.Body.String())
+	}
+	unavailableMethod = ""
 	checkout := send(http.MethodPost, checkoutPath, auth.Data.SessionID, passCheckoutBody, "")
 	require.Equal(t, http.StatusOK, checkout.Code, checkout.Body.String())
 	require.JSONEq(t, `{"data":{"url":"https://checkout.creem.io/test"}}`, checkout.Body.String())
@@ -199,7 +216,6 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 		_, _ = mac.Write([]byte(body))
 		return hex.EncodeToString(mac.Sum(nil))
 	}
-	const webhookPath = "/api/webhook/creem"
 	reference := references[productID]
 	valid := event("ord_pass", productID, reference, eventAt)
 	tamperedReference := event("ord_tampered", productID, references[otherProductID], eventAt)
@@ -207,6 +223,29 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	require.Equal(t, http.StatusOK, send(http.MethodPost, webhookPath, "", tamperedReference, sign(tamperedReference)).Code)
 	unrelated := `{"eventType":"subscription.active","object":{"product":"prod_pass"}}`
 	require.Equal(t, http.StatusOK, send(http.MethodPost, webhookPath, "", unrelated, sign(unrelated)).Code)
+	for _, tt := range []struct {
+		name, body string
+		status     int
+	}{
+		{"oversized request", strings.Repeat(" ", 1<<20+1), http.StatusBadRequest},
+		{"malformed envelope", `{"eventType":`, http.StatusBadRequest},
+		{"malformed checkout", `{"eventType":"checkout.completed","object":[]}`, http.StatusBadRequest},
+		{"malformed refund", `{"eventType":"refund.created","object":[]}`, http.StatusBadRequest},
+		{"unpaid order", strings.Replace(valid, `"status":"paid"`, `"status":"pending"`, 1), http.StatusOK},
+		{"missing order ID", event("", productID, reference, eventAt), http.StatusBadRequest},
+		{"missing refund order ID", `{"eventType":"refund.created","object":{"status":"succeeded","transaction":{"amount_paid":1250,"refunded_amount":1250}}}`, http.StatusBadRequest},
+		{"unmapped product", event("ord_unmapped", "prod_unmapped", creemUserReference(strconv.FormatUint(uint64(user.ID), 10), "prod_unmapped"), eventAt), http.StatusInternalServerError},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			w := send(http.MethodPost, webhookPath, "", tt.body, sign(tt.body))
+			require.Equal(t, tt.status, w.Code, w.Body.String())
+		})
+	}
+	var count int64
+	require.NoError(t, database.Model(&db.UserSubscription{}).Count(&count).Error)
+	require.Zero(t, count)
+	require.NoError(t, database.Model(&db.SubscriptionRefund{}).Count(&count).Error)
+	require.Zero(t, count)
 	require.Equal(t, map[string]any{}, profile().Features)
 
 	otherOrder := event("ord_other", otherProductID, references[otherProductID], eventAt)

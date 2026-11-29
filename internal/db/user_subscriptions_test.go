@@ -85,4 +85,39 @@ func TestSubscriptionPeriods(t *testing.T) {
 	features, err := subscriptionFeatures.ListForUser(ctx, user.ID, paid)
 	require.NoError(t, err)
 	require.Equal(t, badgeFeatures, features)
+
+	refunds := NewSubscriptionRefundsStore(database)
+	require.NoError(t, refunds.CreateIfNotExist(ctx, "ord_month"))
+	require.NoError(t, refunds.CreateIfNotExist(ctx, "ord_month"))
+	var refundCount int64
+	require.NoError(t, database.Model(&SubscriptionRefund{}).Where("creem_order_id = ?", "ord_month").Count(&refundCount).Error)
+	require.EqualValues(t, 1, refundCount)
+	features, err = subscriptionFeatures.ListForUser(ctx, user.ID, paid)
+	require.NoError(t, err)
+	require.Empty(t, features)
+	features, err = subscriptionFeatures.ListForUser(ctx, user.ID, monthEnd)
+	require.NoError(t, err)
+	require.Equal(t, badgeFeatures, features)
+}
+
+func TestSubscriptionCanPurchase(t *testing.T) {
+	for _, tt := range []struct {
+		name, currency, productID string
+		period                    SubscriptionPeriod
+		priceCents                int64
+		enabled, want             bool
+	}{
+		{"available", "CNY", "prod_pass", SubscriptionPeriodMonth, 990, true, true},
+		{"disabled", "CNY", "prod_pass", SubscriptionPeriodMonth, 990, false, false},
+		{"unlinked", "CNY", "", SubscriptionPeriodMonth, 990, true, false},
+		{"unsupported period", "CNY", "prod_pass", "week", 990, true, false},
+		{"nonpositive price", "CNY", "prod_pass", SubscriptionPeriodMonth, 0, true, false},
+		{"invalid currency", "???", "prod_pass", SubscriptionPeriodMonth, 990, true, false},
+		{"noncanonical currency", "cny", "prod_pass", SubscriptionPeriodMonth, 990, true, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			plan := Subscription{Period: tt.period, PriceCents: tt.priceCents, Currency: tt.currency, Enabled: tt.enabled, CreemProductID: tt.productID}
+			require.Equal(t, tt.want, plan.CanPurchase())
+		})
+	}
 }

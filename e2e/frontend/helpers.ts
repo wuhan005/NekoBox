@@ -41,10 +41,14 @@ export const recaptchaScript = `window.grecaptcha = {
 };`;
 
 export async function mockFrontend({page, baseURL}: {page: Page; baseURL?: string}) {
-    let posted = 3;
     await page.addInitScript(() => localStorage.setItem('auth', JSON.stringify({
         isSignedIn: true, sessionID: 'test-session', profile: { uid: 'alice', domain: 'alice', name: 'Alice' },
     })));
+    await mockFrontendRoutes({page, baseURL});
+}
+
+export async function mockFrontendRoutes({page, baseURL}: {page: Page; baseURL?: string}) {
+    let posted = 3;
     const origin = new URL(baseURL!).origin;
     await page.route('**/*', async route => {
         const request = route.request();

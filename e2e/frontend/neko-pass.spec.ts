@@ -1,6 +1,6 @@
 import {expect, type Page} from '@playwright/test';
 import {test} from './coverage';
-import {mockFrontend, profile, respond} from './helpers';
+import {holdNextRequest, mockFrontend, mockFrontendRoutes, profile, respond} from './helpers';
 
 const mockPassPlan = (page: Page, prices: Record<string, unknown>[]) =>
     page.route('**/api/subscription/plans/neko_pass', route => respond(route, {code: 'neko_pass', prices}));
@@ -40,6 +40,47 @@ test('Neko Pass asks for a refresh when the plan fails to load', async ({page, b
     await page.goto('/pass');
     await expect(page.getByText('暂时无法加载开通入口，请刷新页面重试。')).toBeVisible();
     await expect(page.getByRole('button', {name: '开通 NekoPass'})).toHaveCount(0);
+});
+
+test('Neko Pass sends visitors to sign in before checkout', async ({page, baseURL}) => {
+    await mockFrontendRoutes({page, baseURL});
+    await mockPassPlan(page, [{period: 'month', enabled: true, priceCents: 990, currency: 'CNY'}]);
+
+    await page.goto('/pass?checkout=returned');
+    await expect(page.getByText('付款确认后，权益会自动开通。')).toBeVisible();
+    await expect(page.getByRole('link', {name: '查看我的提问箱'})).toHaveCount(0);
+    await expect(page.getByRole('button', {name: '开通 NekoPass'})).toHaveCount(0);
+    await page.getByRole('link', {name: '登录后开通'}).click();
+    await expect(page).toHaveURL('/sign-in?to=/pass');
+});
+
+test('Neko Pass restores checkout after a failed request', async ({page, baseURL}) => {
+    await mockFrontend({page, baseURL});
+    await mockPassPlan(page, [{period: 'month', enabled: true, priceCents: 990, currency: 'CNY'}]);
+    const checkoutAPI = '**/api/subscription/checkout';
+    const first = await holdNextRequest(page, checkoutAPI);
+    const checkout = page.getByRole('button', {name: '开通 NekoPass'});
+    const loading = page.getByRole('button', {name: '正在打开付款页面…'});
+
+    await page.goto('/pass');
+    await checkout.click();
+    await expect(loading).toBeDisabled();
+    const message = '暂时无法打开付款页面，请稍后再试';
+    await (await first.request).fulfill({status: 502, json: {error: 502, msg: message}});
+    await expect(page.getByText(message, {exact: true})).toBeVisible();
+    await expect(page).toHaveURL('/pass');
+    await expect(checkout).toBeEnabled();
+
+    const retry = await holdNextRequest(page, checkoutAPI);
+    const checkoutURL = 'https://checkout.creem.io/nekobox-retry';
+    // A 204 keeps the pass page open for coverage collection after the navigation request.
+    await page.route(checkoutURL, route => route.fulfill({status: 204}));
+    const payment = page.waitForResponse(checkoutURL);
+    await checkout.click();
+    const request = await retry.request;
+    expect(request.request().postDataJSON()).toEqual({code: 'neko_pass', period: 'month'});
+    await respond(request, {url: checkoutURL});
+    expect((await payment).status()).toBe(204);
 });
 
 test('Neko Pass opens Creem checkout and shows the badge on an eligible profile', async ({page, baseURL}) => {
