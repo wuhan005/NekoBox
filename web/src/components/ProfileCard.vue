@@ -61,7 +61,7 @@ const props = defineProps({
   background: #5b3fc5;
   color: #fff;
 }
-:global(html[data-theme="dark"]) .pass-badge {
+:global(html[data-theme="dark"] .pass-badge) {
   border-color: #24242c;
   background: #c7b7ff;
   color: #2b1b60;

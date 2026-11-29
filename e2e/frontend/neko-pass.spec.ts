@@ -13,6 +13,8 @@ test('Neko Pass shows the prices but no checkout before Creem is ready', async (
     ]);
 
     await page.goto('/pass');
+    await expect(page.getByText('头像旁挂上闪亮 NekoPass 徽标', {exact: true})).toBeVisible();
+    await expect(page.getByText('提问箱留言、回复都能多图齐发', {exact: true})).toHaveCount(0);
     await expect(page.getByText('¥9.9', {exact: true})).toBeVisible();
     await expect(page.getByText('/ 月', {exact: true})).toBeVisible();
     await page.getByRole('button', {name: '年付'}).click();
@@ -114,6 +116,10 @@ test('Neko Pass opens Creem checkout and shows the badge on an eligible profile'
     await page.getByRole('link', {name: '查看我的提问箱'}).click();
     const badge = page.getByRole('img', {name: 'Neko Pass 会员'});
     await expect(badge).toBeVisible();
+    await page.emulateMedia({colorScheme: 'light'});
+    await expect(badge).toHaveCSS('background-color', 'rgb(91, 63, 197)');
+    await page.emulateMedia({colorScheme: 'dark'});
+    await expect(badge).toHaveCSS('background-color', 'rgb(199, 183, 255)');
 
     features = {avatar_badge: false, extra_feature: extraFeature};
     await page.reload();
