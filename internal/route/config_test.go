@@ -84,18 +84,18 @@ func TestGlobalConfigAppUpdate(t *testing.T) {
 
 	router, err := New(nil, nil)
 	require.NoError(t, err)
-	getConfig := func(query url.Values) *httptest.ResponseRecorder {
+	getConfig := func(query string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		path := "/api/config"
-		if len(query) != 0 {
-			path += "?" + query.Encode()
+		if query != "" {
+			path += "?" + query
 		}
 		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		return w
 	}
 
 	t.Run("unconfigured", func(t *testing.T) {
-		w := getConfig(url.Values{"appVersion": {"v1.8.0"}})
+		w := getConfig("appVersion=v1.8.0")
 		require.Equal(t, http.StatusOK, w.Code)
 		require.NotContains(t, w.Body.String(), `"appUpdate"`)
 	})
@@ -105,24 +105,27 @@ func TestGlobalConfigAppUpdate(t *testing.T) {
 			Key: settings.KeyAppUpdate, Type: db.SystemSettingTypeJSON,
 			Value: `{"latest_version":"v1.10.0","minimum_supported_version":"v1.8.0"}`,
 		}
-		w := getConfig(url.Values{"appVersion": {"v1.7.0"}})
+		w := getConfig("appVersion=v1.7.0")
 		require.Equal(t, http.StatusOK, w.Code)
 		require.NotContains(t, w.Body.String(), `"appUpdate"`)
 	})
 
 	for _, tt := range []struct {
-		name, version, minimum, status string
-		promptEnabled                  bool
+		name, query, minimum, status string
+		promptEnabled                bool
 	}{
 		{"policy only", "", "v1.8.0", "", true},
-		{"required takes precedence", "v1.7.9", "v1.8.0", "required", true},
-		{"required with optional prompts disabled", "v1.7.9", "v1.8.0", "required", false},
-		{"minimum version is supported", "v1.8.0", "v1.8.0", "optional", true},
-		{"numeric order", "v1.9.9", "v1.8.0", "optional", true},
-		{"latest", "v1.10.0", "v1.8.0", "none", true},
-		{"newer than latest", "v2.0.0", "v1.8.0", "none", true},
-		{"optional prompts disabled", "v1.9.9", "v1.8.0", "none", false},
-		{"no minimum allows optional prompts", "v0.1.0", "", "optional", true},
+		{"empty version returns policy only", "appVersion=", "v1.8.0", "", true},
+		{"malformed version query returns policy only", "appVersion=v1.8.%zz", "v1.8.0", "", true},
+		{"duplicate version uses the first value", "appVersion=v1.8.0&appVersion=v1.7.0", "v1.8.0", "optional", true},
+		{"required takes precedence", "appVersion=v1.7.9", "v1.8.0", "required", true},
+		{"required with optional prompts disabled", "appVersion=v1.7.9", "v1.8.0", "required", false},
+		{"minimum version is supported", "appVersion=v1.8.0", "v1.8.0", "optional", true},
+		{"numeric order", "appVersion=v1.9.9", "v1.8.0", "optional", true},
+		{"latest", "appVersion=v1.10.0", "v1.8.0", "none", true},
+		{"newer than latest", "appVersion=v2.0.0", "v1.8.0", "none", true},
+		{"optional prompts disabled", "appVersion=v1.9.9", "v1.8.0", "none", false},
+		{"no minimum allows optional prompts", "appVersion=v0.1.0", "", "optional", true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			policy, err := json.Marshal(settings.AppUpdatePolicy{
@@ -137,11 +140,7 @@ func TestGlobalConfigAppUpdate(t *testing.T) {
 				Key: settings.KeyAppUpdate, Type: db.SystemSettingTypeJSON, Value: string(policy),
 			}
 
-			query := url.Values{}
-			if tt.version != "" {
-				query.Set("appVersion", tt.version)
-			}
-			w := getConfig(query)
+			w := getConfig(tt.query)
 			require.Equal(t, http.StatusOK, w.Code)
 			require.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 			var result struct{ Data response.GlobalConfig }
@@ -155,24 +154,18 @@ func TestGlobalConfigAppUpdate(t *testing.T) {
 				ReleaseNotes:            "错误修复",
 				Status:                  tt.status,
 			}, result.Data.AppUpdate)
-			if tt.version == "" {
+			if tt.status == "" {
 				require.NotContains(t, w.Body.String(), `"status"`)
 			}
 		})
 	}
 
-	for _, versions := range [][]string{{""}, {"1.8.0"}, {"v1.8"}, {"v1.08.0"}, {"v1.8.0-beta"}, {"v1.8.0+build"}, {"v1.8.0", "v1.7.0"}} {
-		query := url.Values{"appVersion": versions}
-		t.Run("invalid/"+query.Encode(), func(t *testing.T) {
+	for _, version := range []string{"1.8.0", "v1.8", "v1.08.0", "v1.8.0-beta", "v1.8.0+build"} {
+		query := url.Values{"appVersion": {version}}.Encode()
+		t.Run("invalid/"+query, func(t *testing.T) {
 			w := getConfig(query)
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			require.JSONEq(t, `{"error":400,"msg":"appVersion 必须为 va.b.c 格式"}`, w.Body.String())
 		})
 	}
-
-	t.Run("malformed query", func(t *testing.T) {
-		w := httptest.NewRecorder()
-		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/config?appVersion=v1.8.%zz", nil))
-		require.Equal(t, http.StatusBadRequest, w.Code)
-	})
 }

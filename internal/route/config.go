@@ -2,7 +2,6 @@ package route
 
 import (
 	"net/http"
-	"net/url"
 
 	"github.com/sirupsen/logrus"
 	"golang.org/x/mod/semver"
@@ -31,14 +30,6 @@ func NewConfigHandler() *ConfigHandler {
 // @Router /config [get]
 func (*ConfigHandler) Get(ctx context.Context, v captcha.Verifier) error {
 	ctx.ResponseWriter().Header().Set("Cache-Control", "no-store")
-	query, err := url.ParseQuery(ctx.Request().URL.RawQuery)
-	if err != nil {
-		return ctx.Error(http.StatusBadRequest, "查询参数格式无效")
-	}
-	appVersion := query.Get("appVersion")
-	if query.Has("appVersion") && (len(query["appVersion"]) != 1 || !settings.ValidAppVersion(appVersion)) {
-		return ctx.Error(http.StatusBadRequest, "appVersion 必须为 va.b.c 格式")
-	}
 
 	icp, err := settings.GetString(ctx.Request().Context(), settings.KeyICP)
 	if err != nil {
@@ -57,6 +48,12 @@ func (*ConfigHandler) Get(ctx context.Context, v captcha.Verifier) error {
 			config.Captcha.Domain = "https://recaptcha.net"
 		}
 	}
+
+	appVersion := ctx.Query("appVersion")
+	if appVersion != "" && !settings.ValidAppVersion(appVersion) {
+		return ctx.Error(http.StatusBadRequest, "appVersion 必须为 va.b.c 格式")
+	}
+
 	update, err := settings.GetAppUpdate(ctx.Request().Context())
 	if err != nil {
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to get App update setting")
@@ -79,5 +76,6 @@ func (*ConfigHandler) Get(ctx context.Context, v captcha.Verifier) error {
 			}
 		}
 	}
+
 	return ctx.Success(config)
 }
