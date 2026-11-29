@@ -382,6 +382,16 @@ definitions:
     - password
     - repeatPassword
     type: object
+  ThemeSettings:
+    properties:
+      theme:
+        description: Theme is absent if the user has never chosen one.
+        enum:
+        - auto
+        - light
+        - dark
+        type: string
+    type: object
   UpdateHarassmentSettings:
     properties:
       blockWords:
@@ -410,6 +420,17 @@ definitions:
         type: string
     required:
     - name
+    type: object
+  UpdateThemeSettings:
+    properties:
+      theme:
+        enum:
+        - auto
+        - light
+        - dark
+        type: string
+    required:
+    - theme
     type: object
   UserProfile:
     properties:
@@ -486,7 +507,7 @@ paths:
       - application/json
       responses:
         "200":
-          description: Message of the email sent
+          description: Recovery request acknowledged
           schema:
             type: string
         "400":
@@ -497,16 +518,8 @@ paths:
           description: Already signed in
           schema:
             type: string
-        "404":
-          description: The email is not registered
-          schema:
-            type: string
-        "429":
-          description: The email was sent too recently
-          schema:
-            type: string
         "500":
-          description: Internal server error
+          description: Captcha verification service failed
           schema:
             type: string
       summary: Send the password recovery email
@@ -550,6 +563,7 @@ paths:
     post:
       consumes:
       - application/json
+      description: All the existing sessions of the user are signed out.
       operationId: recoverPassword
       parameters:
       - description: New password and recovery code
@@ -616,6 +630,23 @@ paths:
           schema:
             type: string
       summary: Sign in with email and password
+      tags:
+      - Authentication
+  /auth/sign-out:
+    post:
+      description: The session ID can no longer be used. It succeeds even if the session
+        has expired or is not signed in.
+      operationId: signOut
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Message of the signed out
+          schema:
+            type: string
+      security:
+      - SessionToken: []
+      summary: Sign out the current session
       tags:
       - Authentication
   /auth/sign-up:
@@ -1129,7 +1160,8 @@ paths:
     put:
       consumes:
       - application/json
-      description: The password is changed only if the new password is not empty.
+      description: The password is changed only if the new password is not empty,
+        which signs out all the other sessions of the user.
       operationId: updateMineProfile
       parameters:
       - description: Profile
@@ -1160,6 +1192,60 @@ paths:
       security:
       - SessionToken: []
       summary: Update the profile settings of the signed-in user
+      tags:
+      - Settings
+  /mine/settings/theme:
+    get:
+      operationId: getMineThemeSettings
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ThemeSettings'
+        "401":
+          description: Not signed in
+          schema:
+            type: string
+      security:
+      - SessionToken: []
+      summary: Get the color theme of the signed-in user
+      tags:
+      - Settings
+    put:
+      consumes:
+      - application/json
+      operationId: updateMineThemeSettings
+      parameters:
+      - description: Color theme
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateThemeSettings'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Message of the theme updated
+          schema:
+            type: string
+        "400":
+          description: Invalid request body or unknown theme
+          schema:
+            type: string
+        "401":
+          description: Not signed in
+          schema:
+            type: string
+        "500":
+          description: Internal server error
+          schema:
+            type: string
+      security:
+      - SessionToken: []
+      summary: Update the color theme of the signed-in user
       tags:
       - Settings
   /users/{domain}/profile:

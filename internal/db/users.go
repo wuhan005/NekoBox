@@ -30,6 +30,7 @@ type UsersStore interface {
 	Update(ctx context.Context, id uint, opts UpdateUserOptions) error
 	SetName(ctx context.Context, id uint, name string) error
 	UpdateHarassmentSetting(ctx context.Context, id uint, options HarassmentSettingOptions) error
+	SetTheme(ctx context.Context, id uint, theme ThemeType) error
 	Authenticate(ctx context.Context, email, password string) (*User, error)
 	ChangePassword(ctx context.Context, id uint, oldPassword, newPassword string) error
 	UpdatePassword(ctx context.Context, id uint, newPassword string) error
@@ -57,6 +58,8 @@ type User struct {
 	Notify            NotifyType            `json:"notify"`
 	HarassmentSetting HarassmentSettingType `json:"harassment_setting"`
 	BlockWords        string                `json:"-"`
+	Theme             ThemeType             `json:"theme"`
+	SessionVersion    uint                  `json:"-" gorm:"not null;default:0"`
 }
 
 func (u *User) BeforeCreate(_ *gorm.DB) error {
@@ -76,6 +79,14 @@ type HarassmentSettingType string
 const (
 	HarassmentSettingNone             HarassmentSettingType = "none"
 	HarassmentSettingTypeRegisterOnly HarassmentSettingType = "register_only"
+)
+
+type ThemeType string
+
+const (
+	ThemeAuto  ThemeType = "auto"
+	ThemeLight ThemeType = "light"
+	ThemeDark  ThemeType = "dark"
 )
 
 // EffectiveHarassmentSetting returns the harassment setting of the user, which is none if it has never been set.
@@ -237,6 +248,19 @@ func (db *users) UpdateHarassmentSetting(ctx context.Context, id uint, options H
 	return nil
 }
 
+func (db *users) SetTheme(ctx context.Context, id uint, theme ThemeType) error {
+	switch theme {
+	case ThemeAuto, ThemeLight, ThemeDark:
+	default:
+		return errors.Errorf("unexpected theme: %q", theme)
+	}
+
+	if err := db.WithContext(ctx).Model(&User{}).Where("id = ?", id).Update("theme", theme).Error; err != nil {
+		return errors.Wrap(err, "update user theme")
+	}
+	return nil
+}
+
 func (db *users) Authenticate(ctx context.Context, email, password string) (*User, error) {
 	u, err := db.GetByEmail(ctx, email)
 	if err != nil {
@@ -260,13 +284,7 @@ func (db *users) ChangePassword(ctx context.Context, id uint, oldPassword, newPa
 		return ErrBadCredential
 	}
 
-	u.Password = newPassword
-	u.EncodePassword()
-
-	if err := db.WithContext(ctx).Model(&User{}).Where("id = ?", u.ID).Update("password", u.Password).Error; err != nil {
-		return errors.Wrap(err, "change password")
-	}
-	return nil
+	return db.setPassword(ctx, u, newPassword)
 }
 
 func (db *users) UpdatePassword(ctx context.Context, id uint, newPassword string) error {
@@ -275,10 +293,18 @@ func (db *users) UpdatePassword(ctx context.Context, id uint, newPassword string
 		return errors.Wrap(err, "get user by id")
 	}
 
+	return db.setPassword(ctx, u, newPassword)
+}
+
+// setPassword updates the password and bumps the session version to sign out all the existing sessions.
+func (db *users) setPassword(ctx context.Context, u *User, newPassword string) error {
 	u.Password = newPassword
 	u.EncodePassword()
 
-	if err := db.WithContext(ctx).Model(&User{}).Where("id = ?", u.ID).Update("password", u.Password).Error; err != nil {
+	if err := db.WithContext(ctx).Model(&User{}).Where("id = ?", u.ID).Updates(map[string]interface{}{
+		"password":        u.Password,
+		"session_version": gorm.Expr("session_version + 1"),
+	}).Error; err != nil {
 		return errors.Wrap(err, "change password")
 	}
 	return nil

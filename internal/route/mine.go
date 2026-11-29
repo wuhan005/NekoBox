@@ -350,7 +350,7 @@ func (*MineHandler) Profile(ctx context.Context) error {
 // UpdateProfileSettings
 // @Summary Update the profile settings of the signed-in user
 // @Tags Settings
-// @Description The password is changed only if the new password is not empty.
+// @Description The password is changed only if the new password is not empty, which signs out all the other sessions of the user.
 // @Accept json
 // @Produce json
 // @Param data body form.UpdateProfile true "Profile"
@@ -361,7 +361,8 @@ func (*MineHandler) Profile(ctx context.Context) error {
 // @Security SessionToken
 // @ID updateMineProfile
 // @Router /mine/settings/profile [put]
-func (*MineHandler) UpdateProfileSettings(ctx context.Context, tx dbutil.Transactor, f form.UpdateProfile) error {
+func (*MineHandler) UpdateProfileSettings(ctx context.Context, sess session.Session, tx dbutil.Transactor, f form.UpdateProfile) error {
+	var passwordChangedUser *db.User
 	if err := tx.Transaction(func(tx *gorm.DB) error {
 		usersStore := db.NewUsersStore(tx)
 		if err := usersStore.SetName(ctx.Request().Context(), ctx.User.ID, f.Name); err != nil {
@@ -372,6 +373,12 @@ func (*MineHandler) UpdateProfileSettings(ctx context.Context, tx dbutil.Transac
 			if err := usersStore.ChangePassword(ctx.Request().Context(), ctx.User.ID, f.OldPassword, f.NewPassword); err != nil {
 				return errors.Wrap(err, "change password")
 			}
+
+			user, err := usersStore.GetByID(ctx.Request().Context(), ctx.User.ID)
+			if err != nil {
+				return errors.Wrap(err, "get user by id")
+			}
+			passwordChangedUser = user
 		}
 		return nil
 	}); err != nil {
@@ -383,6 +390,9 @@ func (*MineHandler) UpdateProfileSettings(ctx context.Context, tx dbutil.Transac
 		}
 	}
 
+	if passwordChangedUser != nil {
+		context.SignInSession(sess, passwordChangedUser)
+	}
 	return ctx.Success("个人信息更新成功")
 }
 
@@ -552,6 +562,49 @@ func (*MineHandler) UpdateHarassmentSettings(ctx context.Context, f form.UpdateH
 		return ctx.ServerError()
 	}
 	return ctx.Success("防骚扰设置更新成功")
+}
+
+// ThemeSettings
+// @Summary Get the color theme of the signed-in user
+// @Tags Settings
+// @Produce json
+// @Success 200 {object} response.ThemeSettings
+// @Failure 401 {string} string "Not signed in"
+// @Security SessionToken
+// @ID getMineThemeSettings
+// @Router /mine/settings/theme [get]
+func (*MineHandler) ThemeSettings(ctx context.Context) error {
+	return ctx.Success(&response.ThemeSettings{
+		Theme: ctx.User.Theme,
+	})
+}
+
+// UpdateThemeSettings
+// @Summary Update the color theme of the signed-in user
+// @Tags Settings
+// @Accept json
+// @Produce json
+// @Param data body form.UpdateThemeSettings true "Color theme"
+// @Success 200 {string} string "Message of the theme updated"
+// @Failure 400 {string} string "Invalid request body or unknown theme"
+// @Failure 401 {string} string "Not signed in"
+// @Failure 500 {string} string "Internal server error"
+// @Security SessionToken
+// @ID updateMineThemeSettings
+// @Router /mine/settings/theme [put]
+func (*MineHandler) UpdateThemeSettings(ctx context.Context, f form.UpdateThemeSettings) error {
+	theme := db.ThemeType(f.Theme)
+	switch theme {
+	case db.ThemeAuto, db.ThemeLight, db.ThemeDark:
+	default:
+		return ctx.Error(http.StatusBadRequest, "未知的主题")
+	}
+
+	if err := db.Users.SetTheme(ctx.Request().Context(), ctx.User.ID, theme); err != nil {
+		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to update theme")
+		return ctx.ServerError()
+	}
+	return ctx.Success("主题设置更新成功")
 }
 
 // ExportData

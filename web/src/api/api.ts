@@ -180,6 +180,11 @@ export interface SignUp {
   repeatPassword: string;
 }
 
+export interface ThemeSettings {
+  /** Theme is absent if the user has never chosen one. */
+  theme?: "auto" | "light" | "dark";
+}
+
 export interface UpdateHarassmentSettings {
   /** BlockWords are at most 10 words separated by commas, each of them is at most 10 bytes. */
   blockWords: string;
@@ -193,6 +198,10 @@ export interface UpdateProfile {
   newPassword?: string;
   /** OldPassword is required only when changing the password. */
   oldPassword?: string;
+}
+
+export interface UpdateThemeSettings {
+  theme: "auto" | "light" | "dark";
 }
 
 export interface UserProfile {
@@ -223,6 +232,8 @@ export type GetRecoverPasswordCodeData = RecoverPasswordResp;
 export type RecoverPasswordData = string;
 
 export type SignInData = SignInResp;
+
+export type SignOutData = string;
 
 export type SignUpData = string;
 
@@ -282,6 +293,10 @@ export type UpdateMineHarassmentSettingsData = string;
 export type GetMineProfileData = MineProfile;
 
 export type UpdateMineProfileData = string;
+
+export type GetMineThemeSettingsData = ThemeSettings;
+
+export type UpdateMineThemeSettingsData = string;
 
 export type GetUserProfileData = UserProfile;
 
@@ -533,7 +548,7 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description All the existing sessions of the user are signed out.
      *
      * @tags Authentication
      * @name RecoverPassword
@@ -564,6 +579,24 @@ export class Api<
         method: "POST",
         body: data,
         type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description The session ID can no longer be used. It succeeds even if the session has expired or is not signed in.
+     *
+     * @tags Authentication
+     * @name SignOut
+     * @summary Sign out the current session
+     * @request POST:/auth/sign-out
+     * @secure
+     */
+    signOut: (params: RequestParams = {}) =>
+      this.request<SignOutData, any>({
+        path: `/auth/sign-out`,
+        method: "POST",
+        secure: true,
         format: "json",
         ...params,
       }),
@@ -909,7 +942,7 @@ export class Api<
       }),
 
     /**
-     * @description The password is changed only if the new password is not empty.
+     * @description The password is changed only if the new password is not empty, which signs out all the other sessions of the user.
      *
      * @tags Settings
      * @name UpdateMineProfile
@@ -920,6 +953,47 @@ export class Api<
     updateMineProfile: (data: UpdateProfile, params: RequestParams = {}) =>
       this.request<UpdateMineProfileData, string>({
         path: `/mine/settings/profile`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Settings
+     * @name GetMineThemeSettings
+     * @summary Get the color theme of the signed-in user
+     * @request GET:/mine/settings/theme
+     * @secure
+     */
+    getMineThemeSettings: (params: RequestParams = {}) =>
+      this.request<GetMineThemeSettingsData, string>({
+        path: `/mine/settings/theme`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Settings
+     * @name UpdateMineThemeSettings
+     * @summary Update the color theme of the signed-in user
+     * @request PUT:/mine/settings/theme
+     * @secure
+     */
+    updateMineThemeSettings: (
+      data: UpdateThemeSettings,
+      params: RequestParams = {},
+    ) =>
+      this.request<UpdateMineThemeSettingsData, string>({
+        path: `/mine/settings/theme`,
         method: "PUT",
         body: data,
         secure: true,

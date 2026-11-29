@@ -33,6 +33,7 @@ func TestUsers(t *testing.T) {
 		{"Update", testUsersUpdate},
 		{"SetName", testUsersSetName},
 		{"UpdateHarassmentSetting", testUsersUpdateHarassmentSetting},
+		{"SetTheme", testUsersSetTheme},
 		{"Authenticate", testUsersAuthenticate},
 		{"ChangePassword", testUsersChangePassword},
 		{"UpdatePassword", testUsersUpdatePassword},
@@ -371,6 +372,41 @@ func testUsersUpdateHarassmentSetting(t *testing.T, ctx context.Context, db *use
 	})
 }
 
+func testUsersSetTheme(t *testing.T, ctx context.Context, db *users) {
+	err := db.Create(ctx, CreateUserOptions{
+		Name:       "E99p1ant",
+		Password:   "super_secret",
+		Email:      "i@github.red",
+		Avatar:     "avater.png",
+		Domain:     "e99",
+		Background: "background.png",
+		Intro:      "Be cool, but also be warm.",
+	})
+	require.Nil(t, err)
+
+	got, err := db.GetByID(ctx, 1)
+	require.Nil(t, err)
+	require.Equal(t, ThemeType(""), got.Theme)
+
+	t.Run("normal", func(t *testing.T) {
+		err := db.SetTheme(ctx, 1, ThemeDark)
+		require.Nil(t, err)
+
+		got, err := db.GetByID(ctx, 1)
+		require.Nil(t, err)
+		require.Equal(t, ThemeDark, got.Theme)
+	})
+
+	t.Run("unexpected theme", func(t *testing.T) {
+		err := db.SetTheme(ctx, 1, "sepia")
+		require.EqualError(t, err, `unexpected theme: "sepia"`)
+
+		got, err := db.GetByID(ctx, 1)
+		require.Nil(t, err)
+		require.Equal(t, ThemeDark, got.Theme)
+	})
+}
+
 func testUsersAuthenticate(t *testing.T, ctx context.Context, db *users) {
 	err := db.Create(ctx, CreateUserOptions{
 		Name:       "E99p1ant",
@@ -422,11 +458,20 @@ func testUsersChangePassword(t *testing.T, ctx context.Context, db *users) {
 	t.Run("normal", func(t *testing.T) {
 		err := db.ChangePassword(ctx, 1, "super_secret", "new_password")
 		require.Nil(t, err)
+
+		got, err := db.GetByID(ctx, 1)
+		require.Nil(t, err)
+		require.True(t, got.Authenticate("new_password"))
+		require.Equal(t, uint(1), got.SessionVersion)
 	})
 
 	t.Run("wrong password", func(t *testing.T) {
 		err := db.ChangePassword(ctx, 1, "wrong_password", "new_password")
 		require.Equal(t, ErrBadCredential, err)
+
+		got, err := db.GetByID(ctx, 1)
+		require.Nil(t, err)
+		require.Equal(t, uint(1), got.SessionVersion)
 	})
 }
 
@@ -445,6 +490,11 @@ func testUsersUpdatePassword(t *testing.T, ctx context.Context, db *users) {
 	t.Run("normal", func(t *testing.T) {
 		err := db.UpdatePassword(ctx, 1, "new_password")
 		require.Nil(t, err)
+
+		got, err := db.GetByID(ctx, 1)
+		require.Nil(t, err)
+		require.True(t, got.Authenticate("new_password"))
+		require.Equal(t, uint(1), got.SessionVersion)
 	})
 }
 
