@@ -14,7 +14,7 @@ test('Neko Pass shows the prices but no checkout before Creem is ready', async (
 
     await page.goto('/pass');
     await expect(page.getByText('头像旁挂上闪亮 NekoPass 徽标', {exact: true})).toBeVisible();
-    await expect(page.getByText('提问箱留言、回复都能多图齐发', {exact: true})).toHaveCount(0);
+    await expect(page.getByText('提问箱留言、回复都能多图齐发', {exact: true})).toBeVisible();
     await expect(page.getByText('¥9.9', {exact: true})).toBeVisible();
     await expect(page.getByText('/ 月', {exact: true})).toBeVisible();
     await page.getByRole('button', {name: '年付'}).click();
