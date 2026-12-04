@@ -405,8 +405,13 @@ func testQuestionsUpdateCensor(t *testing.T, ctx context.Context, db *questions)
 	})
 
 	t.Run("not found", func(t *testing.T) {
-		err := db.UpdateCensor(ctx, 404, UpdateQuestionCensorOptions{})
-		require.NotNil(t, err)
+		err := db.UpdateCensor(ctx, 404, UpdateQuestionCensorOptions{
+			ContentCensorMetadata: []byte(`{"source_name":"aliyun","result":"pass"}`),
+		})
+		require.Nil(t, err)
+
+		_, err = db.GetByID(ctx, 404)
+		require.Equal(t, ErrQuestionNotExist, err)
 	})
 }
 

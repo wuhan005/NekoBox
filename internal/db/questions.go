@@ -44,16 +44,16 @@ type questions struct {
 
 type Question struct {
 	dbutil.Model
-	FromIP                string         `json:"-"`
-	UserID                uint           `gorm:"index:idx_question_user_id" json:"-"`
-	Content               string         `json:"content"`
-	ContentCensorMetadata datatypes.JSON `json:"-"`
-	Token                 string         `json:"-"`
-	Answer                string         `json:"answer"`
-	AnswerCensorMetadata  datatypes.JSON `json:"-"`
-	ReceiveReplyEmail     string         `json:"-"`
-	AskerUserID           uint           `gorm:"index:idx_question_asker_user_id" json:"-"`
-	IsPrivate             bool           `gorm:"default: FALSE; NOT NULL" json:"-"`
+	FromIP                string
+	UserID                uint `gorm:"index:idx_question_user_id_id,expression:user_id\\,id"`
+	Content               string
+	ContentCensorMetadata datatypes.JSON
+	Token                 string
+	Answer                string
+	AnswerCensorMetadata  datatypes.JSON
+	ReceiveReplyEmail     string
+	AskerUserID           uint `gorm:"index:idx_question_asker_user_id_id,expression:asker_user_id\\,id"`
+	IsPrivate             bool `gorm:"default: FALSE; NOT NULL"`
 }
 
 type CreateQuestionOptions struct {
@@ -83,25 +83,20 @@ type UpdateQuestionCensorOptions struct {
 	AnswerCensorMetadata  json.RawMessage
 }
 
+// UpdateCensor writes only the valid censor results and keeps the original values for the invalid ones. It is a no-op if the question does not exist.
 func (db *questions) UpdateCensor(ctx context.Context, id uint, opts UpdateQuestionCensorOptions) error {
-	question, err := db.GetByID(ctx, id)
-	if err != nil {
-		return errors.Wrap(err, "get by ID")
-	}
-
-	contentCensorMetadata := question.ContentCensorMetadata
+	updates := make(map[string]interface{}, 2)
 	if checkTextCensorResponseValid(opts.ContentCensorMetadata) {
-		contentCensorMetadata = datatypes.JSON(opts.ContentCensorMetadata)
+		updates["content_censor_metadata"] = datatypes.JSON(opts.ContentCensorMetadata)
 	}
-	answerCensorMetadata := question.AnswerCensorMetadata
 	if checkTextCensorResponseValid(opts.AnswerCensorMetadata) {
-		answerCensorMetadata = datatypes.JSON(opts.AnswerCensorMetadata)
+		updates["answer_censor_metadata"] = datatypes.JSON(opts.AnswerCensorMetadata)
+	}
+	if len(updates) == 0 {
+		return nil
 	}
 
-	return db.WithContext(ctx).Model(&Question{}).Where("id = ?", id).Updates(&Question{
-		ContentCensorMetadata: contentCensorMetadata,
-		AnswerCensorMetadata:  answerCensorMetadata,
-	}).Error
+	return db.WithContext(ctx).Model(&Question{}).Where("id = ?", id).Updates(updates).Error
 }
 
 func checkTextCensorResponseValid(raw json.RawMessage) bool {
@@ -150,7 +145,7 @@ func (db *questions) getBy(ctx context.Context, cursor *dbutil.Cursor, whereQuer
 		q = q.Limit(limit)
 	}
 
-	q = q.Order("created_at DESC")
+	q = q.Order("id DESC")
 	if err := q.Find(&questions).Error; err != nil {
 		return nil, errors.Wrap(err, "get questions by page ID")
 	}
@@ -206,31 +201,24 @@ func (db *questions) GetByAskUserID(ctx context.Context, userID uint, opts GetQu
 }
 
 func (db *questions) AnswerByID(ctx context.Context, id uint, answer string) error {
-	var question Question
-	if err := db.WithContext(ctx).First(&question, id).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrQuestionNotExist
-		}
-		return errors.Wrap(err, "get question by ID")
+	result := db.WithContext(ctx).Model(&Question{}).Where("id = ?", id).Update("answer", answer)
+	if result.Error != nil {
+		return errors.Wrap(result.Error, "update question answer")
 	}
-
-	if err := db.WithContext(ctx).Model(&question).Where("id = ?", id).Update("answer", answer).Error; err != nil {
-		return errors.Wrap(err, "update question answer")
+	// updated_at always changes, so RowsAffected is reliable even though MySQL only counts the changed rows.
+	if result.RowsAffected == 0 {
+		return ErrQuestionNotExist
 	}
 	return nil
 }
 
 func (db *questions) DeleteByID(ctx context.Context, id uint) error {
-	var question Question
-	if err := db.WithContext(ctx).First(&question, id).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrQuestionNotExist
-		}
-		return errors.Wrap(err, "get question by ID")
+	result := db.WithContext(ctx).Delete(&Question{}, id)
+	if result.Error != nil {
+		return errors.Wrap(result.Error, "delete question")
 	}
-
-	if err := db.WithContext(ctx).Delete(&Question{}, id).Error; err != nil {
-		return errors.Wrap(err, "delete question")
+	if result.RowsAffected == 0 {
+		return ErrQuestionNotExist
 	}
 	return nil
 }

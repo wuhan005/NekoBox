@@ -46,20 +46,20 @@ type users struct {
 }
 
 type User struct {
-	gorm.Model        `json:"-"`
-	UID               string                `json:"-"`
-	Name              string                `json:"name"`
-	Password          string                `json:"-"`
-	Email             string                `json:"email"`
-	Avatar            string                `json:"avatar"`
-	Domain            string                `json:"domain"`
-	Background        string                `json:"background"`
-	Intro             string                `json:"intro"`
-	Notify            NotifyType            `json:"notify"`
-	HarassmentSetting HarassmentSettingType `json:"harassment_setting"`
-	BlockWords        string                `json:"-"`
-	Theme             ThemeType             `json:"theme"`
-	SessionVersion    uint                  `json:"-" gorm:"not null;default:0"`
+	gorm.Model
+	UID               string
+	Name              string
+	Password          string
+	Email             string `gorm:"index"`
+	Avatar            string
+	Domain            string `gorm:"index"`
+	Background        string
+	Intro             string
+	Notify            NotifyType
+	HarassmentSetting HarassmentSettingType
+	BlockWords        string
+	Theme             ThemeType
+	SessionVersion    uint `gorm:"not null;default:0"`
 }
 
 func (u *User) BeforeCreate(_ *gorm.DB) error {

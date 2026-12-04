@@ -88,6 +88,11 @@ func runWeb(ctx *cli.Context) error {
 		return errors.Wrap(err, "get database connection pool")
 	}
 	defer func() { _ = sqlDB.Close() }()
+	// database/sql keeps only 2 idle connections by default, which causes reconnections under concurrent load.
+	sqlDB.SetMaxOpenConns(50)
+	sqlDB.SetMaxIdleConns(25)
+	sqlDB.SetConnMaxLifetime(time.Hour)
+	sqlDB.SetConnMaxIdleTime(10 * time.Minute)
 
 	var settingsRedis *redis.Client
 	if conf.Redis.Addr != "" {

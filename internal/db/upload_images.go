@@ -48,9 +48,9 @@ const (
 )
 
 type UploadImageQuestion struct {
-	Type          UploadImageQuestionType
+	Type          UploadImageQuestionType `gorm:"index:idx_upload_image_question_question_id_type,priority:2"`
 	UploadImageID uint
-	QuestionID    uint
+	QuestionID    uint `gorm:"index:idx_upload_image_question_question_id_type,priority:1"`
 }
 
 type CreateUploadImageOptions struct {
@@ -102,6 +102,10 @@ func (db *uploadImages) getBy(ctx context.Context, where string, args ...interfa
 	var uploadImageQuestions []*UploadImageQuestion
 	if err := db.WithContext(ctx).Model(&UploadImageQuestion{}).Where(where, args...).Find(&uploadImageQuestions).Error; err != nil {
 		return nil, errors.Wrap(err, "get image questions")
+	}
+
+	if len(uploadImageQuestions) == 0 {
+		return []*UploadImage{}, nil
 	}
 
 	uploadImageIDs := lo.Map(uploadImageQuestions, func(item *UploadImageQuestion, _ int) uint {
