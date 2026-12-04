@@ -66,7 +66,7 @@ async function registerAndLoginAcl(page: Page, prefix: string) {
     await clickSubmitWhenReady(page);
     const signInResp = await signInRespPromise;
     expect(signInResp.status()).toBe(200);
-    await expect(page).toHaveURL(new RegExp(`/_/${user.domain}$`));
+    await expect(page).toHaveURL(new RegExp(`/@${user.domain}$`));
 
     return user;
 }
@@ -105,7 +105,7 @@ test('owner can answer a question and the answer is shown publicly', async ({ pa
     await page.locator('p.uk-text-small').first().click();
 
     // 3. On the question-detail page, the owner sees the answer form.
-    await expect(page).toHaveURL(new RegExp(`/_/${user.domain}/\\d+`));
+    await expect(page).toHaveURL(new RegExp(`/@${user.domain}/\\d+`));
     await expect(page.locator('textarea[name="answer"]')).toBeVisible({ timeout: 10_000 });
 
     // 4. Submit the answer.
@@ -157,8 +157,9 @@ test('access control for unanswered private question is enforced for owner/asker
         expect(Number.isFinite(questionID)).toBe(true);
         expect(token).toBeTruthy();
 
-        const noTokenPath = `/_/${owner.domain}/${questionID}`;
-        const withTokenPath = `${noTokenPath}?t=${token}`;
+        const noTokenPath = `/@${owner.domain}/${questionID}`;
+        expect(privateURL.pathname).toBe(noTokenPath);
+        const legacyTokenPath = `/_/${owner.domain}/${questionID}${privateURL.search}`;
 
         // Owner can access without token.
         const ownerRespPromise = waitForGetQuestionResponse(ownerPage, owner.domain, questionID);
@@ -180,10 +181,13 @@ test('access control for unanswered private question is enforced for owner/asker
         await anonymousPage.goto(noTokenPath);
         expect((await anonymousRespPromise).status()).toBe(404);
 
-        // Token holder can access even without sign-in.
+        // Token holder can access via either URL without sign-in.
         const tokenHolderRespPromise = waitForGetQuestionResponse(tokenHolderPage, owner.domain, questionID);
-        await tokenHolderPage.goto(withTokenPath);
+        await tokenHolderPage.goto(`${privateURL.pathname}${privateURL.search}`);
         expect((await tokenHolderRespPromise).status()).toBe(200);
+        const legacyRespPromise = waitForGetQuestionResponse(tokenHolderPage, owner.domain, questionID);
+        await tokenHolderPage.goto(legacyTokenPath);
+        expect((await legacyRespPromise).status()).toBe(200);
     } finally {
         await Promise.all([
             ownerContext.close(),
@@ -208,7 +212,7 @@ test('owner receives a "new question" email when someone posts a question', asyn
 
     // MailHog should receive the "new question" notification.
     const received = await waitForMailhogEmail(owner.email, 30_000);
-    expect(received).toBeDefined();
+    expect(received?.replace(/=\r?\n/g, '')).toContain(`/@${owner.domain}/`);
 });
 
 test('questioner receives a reply email when their question is answered', async ({ page }) => {
@@ -229,7 +233,7 @@ test('questioner receives a reply email when their question is answered', async 
     // 2. Open the question from the mine list.
     await page.goto('/mine/questions');
     await page.getByRole('link', { name: /Will I get a reply notification\?/ }).click();
-    await expect(page).toHaveURL(new RegExp(`/_/${owner.domain}/\\d+`));
+    await expect(page).toHaveURL(new RegExp(`/@${owner.domain}/\\d+`));
 
     // 3. Answer the question – this triggers the reply email.
     await expect(page.locator('textarea[name="answer"]')).toBeVisible({ timeout: 10_000 });
@@ -243,7 +247,7 @@ test('questioner receives a reply email when their question is answered', async 
 
     // 4. MailHog must have delivered the reply notification to replyEmail.
     const received = await waitForMailhogEmail(replyEmail, 30_000);
-    expect(received).toBeDefined();
+    expect(received?.replace(/=\r?\n/g, '')).toContain(`/@${owner.domain}/`);
 });
 
 // ─── Image upload (S3) ────────────────────────────────────────────────────────

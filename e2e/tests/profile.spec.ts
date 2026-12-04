@@ -15,7 +15,7 @@ test.describe('Public Profile Page', () => {
     test('profile card shows the user name', async ({ page }) => {
         const user = await registerAndLogin(page, 'cardname');
 
-        await page.goto(`/_/${user.domain}`);
+        await page.goto(`/@${user.domain}`);
         await expect(page.locator('.uk-card-body h3')).toContainText(user.name, { timeout: 10_000 });
     });
 

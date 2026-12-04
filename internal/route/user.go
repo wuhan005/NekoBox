@@ -294,7 +294,7 @@ func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v cap
 		}()
 	}
 
-	questionPrivateURL := fmt.Sprintf("/_/%s/%d?t=%s", pageUser.Domain, question.ID, question.Token)
+	questionPrivateURL := fmt.Sprintf("/@%s/%d?t=%s", pageUser.Domain, question.ID, question.Token)
 	questionPrivateAbsURL := fmt.Sprintf("%s%s", strings.TrimRight(conf.App.ExternalURL, "/"), questionPrivateURL)
 	return ctx.Success("发送问题成功！以下是提问私密链接，使用该链接可以随时查看你的提问，请注意保存。" + fmt.Sprintf(`<a href="%s" target="_blank">%[1]s</a>`, questionPrivateAbsURL))
 }

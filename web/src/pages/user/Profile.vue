@@ -16,7 +16,8 @@
           <a href="#qrcode-modal" class="uk-icon-button" uk-icon="social" uk-toggle></a>
         </div>
 
-        <ShareQRCode :name="profile.name" :avatar="profile.avatar" :qrcode="`${externalURL}/_/${profile.domain}`"/>
+        <ShareQRCode :name="profile.name" :avatar="profile.avatar"
+                     :qrcode="externalURL + router.resolve({name: 'profile', params: {domain: profile.domain}}).href"/>
 
         <NewQuestion
             :page-profile-domain="profile.domain"

@@ -95,7 +95,7 @@ export async function registerAndLogin(page: Page, prefix: string): Promise<User
     await page.locator('input[name="email"]').fill(user.email);
     await page.locator('input[name="password"]').fill(user.password);
     await clickSubmitWhenReady(page);
-    await expect(page).toHaveURL(new RegExp(`/_/${user.domain}$`));
+    await expect(page).toHaveURL(new RegExp(`/@${user.domain}$`));
 
     return user;
 }

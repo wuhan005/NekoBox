@@ -20,14 +20,14 @@ import (
 
 func SendNewQuestionMail(email, domain string, questionID uint, questionContent string) error {
 	params := map[string]string{
-		"link":     fmt.Sprintf("%s/_/%s/%d", conf.App.ExternalURL, domain, questionID),
+		"link":     fmt.Sprintf("%s/@%s/%d", conf.App.ExternalURL, domain, questionID),
 		"question": questionContent,
 	}
 	return sendTemplateMail(email, "【NekoBox】您有一个新的提问", templates.FS, "mail/new-question.html", params)
 }
 
 func SendNewAnswerMail(email, domain string, questionID uint, isPrivate bool, token, question, answer string) error {
-	link := fmt.Sprintf("%s/_/%s/%d", conf.App.ExternalURL, domain, questionID)
+	link := fmt.Sprintf("%s/@%s/%d", conf.App.ExternalURL, domain, questionID)
 	// Append token to the link so the questioner can access private questions.
 	if isPrivate && token != "" {
 		link = fmt.Sprintf("%s?t=%s", link, token)

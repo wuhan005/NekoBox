@@ -73,7 +73,7 @@ test('site details and reCAPTCHA share one configuration across pages', async ({
     const scriptURL = new URL((await script).url());
     expect(scriptURL.searchParams.get('render')).toBe(globalConfig.captcha.siteKey);
     await page.locator('input[name="domain"]').fill('alice');
-    await expect(page.locator('code')).toHaveText(`${globalConfig.externalURL}/_/alice`);
+    await expect(page.locator('code')).toHaveText(`${globalConfig.externalURL}/@alice`);
     await expect(page.getByText(globalConfig.icp)).toBeVisible();
 
     await page.locator('nav').getByRole('link', {name: '登录', exact: true}).click();
@@ -82,6 +82,7 @@ test('site details and reCAPTCHA share one configuration across pages', async ({
     await page.locator('input[name="email"]').fill('alice@example.com');
     await page.locator('input[name="password"]').fill('Password123!');
     await submit.click();
+    await expect(page).toHaveURL('/@alice');
     await expect.poll(() => page.evaluate(() => (window as any).__captchaSiteKey)).toBe(globalConfig.captcha.siteKey);
     expect(requests).toHaveLength(1);
 });

@@ -77,7 +77,7 @@ export async function mockFrontendRoutes({page, baseURL}: {page: Page; baseURL?:
             if (/^\/api\/users\/\w+\/questions$/.test(path)) {
                 return respond(route, request.method() === 'GET' ? {
                     total: 3, cursor: '1', questions: [3, 2, 1].map(question),
-                } : `发送问题成功！<a href="/_/${path.split('/')[3]}/${++posted}?t=private-${posted}" target="_blank">私密链接 ${posted}</a>`);
+                } : `发送问题成功！<a href="/@${path.split('/')[3]}/${++posted}?t=private-${posted}" target="_blank">私密链接 ${posted}</a>`);
             }
             if (/^\/api\/users\/\w+\/questions\/\d+$/.test(path)) {
                 return respond(route, question(Number(path.split('/').at(-1))));

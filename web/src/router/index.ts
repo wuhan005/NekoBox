@@ -42,12 +42,14 @@ const allRoutes: Array<RouteRecordRaw> = [
         }
     },
     {
-        path: '/_/:domain',
+        path: '/@:domain',
+        alias: ['/_/:domain', '/%40:domain'],
         name: 'profile',
         component: () => import('@/pages/user/Profile.vue'),
     },
     {
-        path: '/_/:domain/:questionID',
+        path: '/@:domain/:questionID',
+        alias: ['/_/:domain/:questionID', '/%40:domain/:questionID'],
         name: 'question',
         component: () => import('@/pages/user/QuestionItem.vue'),
     },

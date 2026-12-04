@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { test } from '../frontend/coverage';
 import { image, question, respond, holdNextRequest, mockFrontend } from '../frontend/helpers';
 
-const questionLink = (page: import('@playwright/test').Page, id: number) => page.locator(`#question-list a[href="/_/alice/${id}"]`);
+const questionLink = (page: import('@playwright/test').Page, id: number) => page.locator(`#question-list a[href="/@alice/${id}"]`);
 
 test.beforeEach(mockFrontend);
 
@@ -29,6 +29,7 @@ test('browser back to a question box restores its loaded answers and scroll posi
     const scrollY = await page.evaluate(() => window.scrollY);
     expect(scrollY).toBeGreaterThan(0);
     await answerLink.click();
+    await expect(page).toHaveURL('/@alice/7');
     await expect(page.getByRole('heading', { name: 'Question 7', exact: true })).toBeVisible();
     await expect(questionLink(page, 45)).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
@@ -143,7 +144,7 @@ test('switching box owners reloads the recipient and clears the previous draft',
     await page.locator('input[name="images"]').setInputFiles(image);
 
     await page.locator('nav').getByRole('link', { name: 'Alice', exact: true }).click();
-    await expect(page).toHaveURL(/\/_\/alice$/);
+    await expect(page).toHaveURL('/@alice');
     await expect(page.getByRole('heading', { name: 'Alice', exact: true })).toBeVisible();
     await expect(page.locator('textarea[name="content"]')).toHaveValue('');
     expect(await page.locator('input[name="images"]').evaluate((input: HTMLInputElement) => input.files!.length)).toBe(0);
@@ -162,7 +163,7 @@ test('a missing box response cannot redirect after switching owners', async ({ p
     await expect(page.getByRole('heading', { name: 'Alice', exact: true })).toBeVisible();
     await respond(route, null, 404);
     await page.waitForLoadState('networkidle');
-    await expect(page).toHaveURL(/\/_\/alice$/);
+    await expect(page).toHaveURL('/@alice');
 });
 
 for (const status of [200, 404]) {
@@ -177,7 +178,7 @@ for (const status of [200, 404]) {
 
         await respond(route, status === 200 ? question(2) : null, status);
         await page.waitForLoadState('networkidle');
-        await expect(page).toHaveURL(/\/_\/alice\/3$/);
+        await expect(page).toHaveURL('/@alice/3');
         await expect(page.getByRole('heading', { name: 'Question 3', exact: true })).toBeVisible();
         await expect(page.locator('textarea[name="answer"]')).toHaveValue('Answer 3');
 

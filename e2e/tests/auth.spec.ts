@@ -60,7 +60,7 @@ test.describe('Authentication', () => {
         await expect(page.getByText('电子邮箱或密码错误')).toBeVisible();
         await page.locator('input[name="password"]').fill(newPassword);
         await clickSubmitWhenReady(page);
-        await expect(page).toHaveURL(`/_/${user.domain}`);
+        await expect(page).toHaveURL(`/@${user.domain}`);
     });
 
     test('user can sign up and is redirected to sign-in', async ({ page }) => {
@@ -97,7 +97,7 @@ test.describe('Authentication', () => {
         await clickSubmitWhenReady(page);
 
         // Should land on the user's own profile page.
-        await expect(page).toHaveURL(new RegExp(`/_/${user.domain}$`));
+        await expect(page).toHaveURL(new RegExp(`/@${user.domain}$`));
         await expect(page).toHaveTitle(new RegExp(user.name));
     });
 

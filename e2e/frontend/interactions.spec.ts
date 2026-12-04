@@ -4,16 +4,22 @@ import {avatar, image, profile, question, respond, holdNextRequest, mockFrontend
 
 test.beforeEach(mockFrontend);
 
+test('a profile opens with an encoded @ and links to the standard question URL', async ({page}) => {
+    await page.goto('/%40alice');
+    await expect(page.getByRole('heading', {name: 'Alice', exact: true})).toBeVisible();
+    await expect(page.locator('#question-list a[href="/@alice/3"]')).toBeVisible();
+});
+
 test('closing a success notice does not hide the next private question link', async ({page}) => {
     await page.goto('/_/alice');
     await page.locator('textarea[name="content"]').fill('First question');
     await page.getByRole('button', {name: '发送提问', exact: true}).click();
-    await expect(page.locator('.uk-alert-success a')).toHaveAttribute('href', '/_/alice/4?t=private-4');
+    await expect(page.locator('.uk-alert-success a')).toHaveAttribute('href', '/@alice/4?t=private-4');
     await page.getByRole('button', {name: '关闭提示'}).click();
     await expect(page.locator('.uk-alert-success')).not.toBeVisible();
     await page.locator('textarea[name="content"]').fill('Second question');
     await page.getByRole('button', {name: '发送提问', exact: true}).click();
-    await expect(page.locator('.uk-alert-success a')).toHaveAttribute('href', '/_/alice/5?t=private-5');
+    await expect(page.locator('.uk-alert-success a')).toHaveAttribute('href', '/@alice/5?t=private-5');
 });
 
 test('an unchecked notification option sends no email address', async ({page}) => {
@@ -60,22 +66,24 @@ for (const resource of ['profile', 'question']) {
     });
 }
 
-test('logging in from a private question preserves the token and all return parameters', async ({page}) => {
-    await page.addInitScript(() => localStorage.removeItem('auth'));
-    await page.route('**/api/users/bob/profile', r => respond(r, {...profile('bob'), harassmentSetting: 'register_only'}));
-    await page.route(/\/api\/users\/bob\/questions\/1(?:\?|$)/, r => respond(r, {...question(1), isOwner: false},
-        new URL(r.request().url()).searchParams.get('t') === 'private-token' ? 200 : 404));
-    const returnTo = '/_/bob/1?t=private-token&from=mail#answer';
-    await page.goto(returnTo);
-    await page.getByRole('link', {name: '前往登录'}).click();
-    await expect(page).toHaveURL(/\/sign-in\?/);
-    expect(new URL(page.url()).searchParams.get('to')).toBe(returnTo);
-    await page.locator('input[name="email"]').fill('alice@example.com');
-    await page.locator('input[name="password"]').fill('Password123!');
-    await page.getByRole('button', {name: '登录', exact: true}).click();
-    await expect(page).toHaveURL(new RegExp(returnTo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));
-    await expect(page.getByRole('heading', {name: 'Question 1', exact: true})).toBeVisible();
-});
+for (const path of ['/@bob/1', '/_/bob/1', '/%40bob/1']) {
+    test(`logging in from ${path} preserves the token and all return parameters`, async ({page}) => {
+        await page.addInitScript(() => localStorage.removeItem('auth'));
+        await page.route('**/api/users/bob/profile', r => respond(r, {...profile('bob'), harassmentSetting: 'register_only'}));
+        await page.route(/\/api\/users\/bob\/questions\/1(?:\?|$)/, r => respond(r, {...question(1), isOwner: false},
+            new URL(r.request().url()).searchParams.get('t') === 'private-token' ? 200 : 404));
+        const returnTo = `${path}?t=private-token&from=mail#answer`;
+        await page.goto(returnTo);
+        await page.getByRole('link', {name: '前往登录'}).click();
+        await expect(page).toHaveURL(/\/sign-in\?/);
+        expect(new URL(page.url()).searchParams.get('to')).toBe(returnTo);
+        await page.locator('input[name="email"]').fill('alice@example.com');
+        await page.locator('input[name="password"]').fill('Password123!');
+        await page.getByRole('button', {name: '登录', exact: true}).click();
+        await expect(page).toHaveURL(returnTo);
+        await expect(page.getByRole('heading', {name: 'Question 1', exact: true})).toBeVisible();
+    });
+}
 
 test('authentication guards keep the requested protected page', async ({page}) => {
     await page.addInitScript(() => localStorage.removeItem('auth'));

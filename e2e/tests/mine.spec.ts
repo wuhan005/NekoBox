@@ -13,7 +13,7 @@ async function postAndOpenQuestion(page: Page, domain: string, content: string):
     await page.goto('/mine/questions');
     await expect(page.locator('p.uk-text-small').first()).toContainText(content, { timeout: 10_000 });
     await page.locator('p.uk-text-small').first().click();
-    await expect(page).toHaveURL(new RegExp(`/_/${domain}/\\d+`));
+    await expect(page).toHaveURL(new RegExp(`/@${domain}/\\d+`));
 }
 
 function waitForVisibleResponse(page: Page) {
@@ -46,7 +46,7 @@ test.describe('Mine – Question Management', () => {
         expect(payload.data).toContain('提问删除成功');
 
         // After deletion the router navigates back to the owner's profile page.
-        await expect(page).toHaveURL(new RegExp(`/_/${user.domain}$`), { timeout: 10_000 });
+        await expect(page).toHaveURL(new RegExp(`/@${user.domain}$`), { timeout: 10_000 });
     });
 
     test('deleted question no longer appears in the mine list', async ({ page }) => {

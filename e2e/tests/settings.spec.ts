@@ -63,7 +63,7 @@ test.describe('Profile Settings', () => {
         await page.locator('input[name="email"]').fill(user.email);
         await page.locator('input[name="password"]').fill(newPassword);
         await clickSubmitWhenReady(page);
-        await expect(page).toHaveURL(new RegExp(`/_/${user.domain}$`));
+        await expect(page).toHaveURL(new RegExp(`/@${user.domain}$`));
     });
 
     test('wrong old password is rejected when changing password', async ({ page }) => {
@@ -263,7 +263,7 @@ test.describe('Theme Settings', () => {
         await otherPage.locator('input[name="email"]').fill(user.email);
         await otherPage.locator('input[name="password"]').fill(user.password);
         await clickSubmitWhenReady(otherPage);
-        await expect(otherPage).toHaveURL(new RegExp(`/_/${user.domain}$`));
+        await expect(otherPage).toHaveURL(new RegExp(`/@${user.domain}$`));
         await expect(otherPage.locator('html')).toHaveAttribute('data-theme', 'dark');
 
         await otherContext.close();
