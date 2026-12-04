@@ -1,13 +1,14 @@
 package response
 
 type UserProfile struct {
-	UID               string `json:"uid"`
-	Name              string `json:"name"`
-	Avatar            string `json:"avatar"`
-	Domain            string `json:"domain"`
-	Background        string `json:"background"`
-	Intro             string `json:"intro"`
-	HarassmentSetting string `json:"harassmentSetting" enums:"none,register_only"`
+	UID               string         `json:"uid"`
+	Name              string         `json:"name"`
+	Avatar            string         `json:"avatar"`
+	Domain            string         `json:"domain"`
+	Background        string         `json:"background"`
+	Intro             string         `json:"intro"`
+	HarassmentSetting string         `json:"harassmentSetting" enums:"none,register_only"`
+	Features          map[string]any `json:"features"`
 } // @name UserProfile
 
 type PageQuestionsItem struct {

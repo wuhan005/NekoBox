@@ -124,6 +124,12 @@ func New(db *gorm.DB, notifications *sync.WaitGroup) (*flamego.Flame, error) {
 		configHandler := NewConfigHandler()
 		f.Get("/config", configHandler.Get)
 
+		subscriptionHandler := NewSubscriptionHandler()
+		f.Group("/subscription", func() {
+			f.Get("/plans/{code}", subscriptionHandler.Plan)
+			f.Post("/checkout", reqUserSignIn, form.Bind(form.CheckoutSubscription{}), subscriptionHandler.Checkout)
+		})
+
 		captchaHandler := NewCaptchaHandler()
 		f.Group("/captcha", func() {
 			f.Get("/challenge", captchaHandler.Challenge)
@@ -171,6 +177,11 @@ func New(db *gorm.DB, notifications *sync.WaitGroup) (*flamego.Flame, error) {
 				f.Post("/deactivate", mineHandler.Deactivate)
 			})
 		}, reqUserSignIn)
+
+		webhookHandler := NewWebhookHandler()
+		f.Group("/webhook", func() {
+			f.Post("/creem", webhookHandler.Creem)
+		})
 	})
 
 	f.Any("/service/{**}", service.Proxy)

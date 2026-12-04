@@ -45,6 +45,11 @@ export interface CaptchaConfig {
   type: "recaptcha" | "go_captcha";
 }
 
+export interface CheckoutSubscription {
+  code: string;
+  period: "month" | "year";
+}
+
 export interface ForgotPassword {
   captcha: string;
   email: string;
@@ -180,6 +185,28 @@ export interface SignUp {
   repeatPassword: string;
 }
 
+export interface SubscriptionCheckout {
+  url: string;
+}
+
+export interface SubscriptionPlan {
+  /** Code identifies the plan. */
+  code: string;
+  /** Prices lists the billing periods with a valid price, shortest period first. */
+  prices: SubscriptionPrice[];
+}
+
+export interface SubscriptionPrice {
+  /** Currency is the ISO 4217 currency code of the price. */
+  currency: string;
+  /** Enabled reports whether the period can be checked out. */
+  enabled: boolean;
+  /** Period is the length of time granted by one purchase. */
+  period: "month" | "year";
+  /** PriceCents is the price in the smallest unit of the currency. */
+  priceCents: number;
+}
+
 export interface ThemeSettings {
   /** Theme is absent if the user has never chosen one. */
   theme?: "auto" | "light" | "dark";
@@ -208,6 +235,7 @@ export interface UserProfile {
   avatar: string;
   background: string;
   domain: string;
+  features: Record<string, any>;
   harassmentSetting: "none" | "register_only";
   intro: string;
   name: string;
@@ -297,6 +325,10 @@ export type UpdateMineProfileData = string;
 export type GetMineThemeSettingsData = ThemeSettings;
 
 export type UpdateMineThemeSettingsData = string;
+
+export type CreateSubscriptionCheckoutData = SubscriptionCheckout;
+
+export type GetSubscriptionPlanData = SubscriptionPlan;
 
 export type GetUserProfileData = UserProfile;
 
@@ -998,6 +1030,46 @@ export class Api<
         body: data,
         secure: true,
         type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+  };
+  subscription = {
+    /**
+     * No description
+     *
+     * @tags Subscriptions
+     * @name CreateSubscriptionCheckout
+     * @summary Create a subscription checkout
+     * @request POST:/subscription/checkout
+     * @secure
+     */
+    createSubscriptionCheckout: (
+      data: CheckoutSubscription,
+      params: RequestParams = {},
+    ) =>
+      this.request<CreateSubscriptionCheckoutData, string>({
+        path: `/subscription/checkout`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Subscriptions
+     * @name GetSubscriptionPlan
+     * @summary Get a subscription plan
+     * @request GET:/subscription/plans/{code}
+     */
+    getSubscriptionPlan: (code: string, params: RequestParams = {}) =>
+      this.request<GetSubscriptionPlanData, string>({
+        path: `/subscription/plans/${code}`,
+        method: "GET",
         format: "json",
         ...params,
       }),

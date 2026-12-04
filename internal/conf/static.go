@@ -14,6 +14,15 @@ var (
 	BuildCommit = "dev"
 )
 
+type CreemConfig struct {
+	APIKey        string `ini:"api_key"`
+	WebhookSecret string `ini:"webhook_secret"`
+}
+
+func (c CreemConfig) Ready() bool {
+	return c.APIKey != "" && c.WebhookSecret != ""
+}
+
 var (
 	App struct {
 		Production            bool     `ini:"production"`
@@ -96,6 +105,8 @@ var (
 		Port     int    `ini:"port"`
 		SMTP     string `ini:"smtp"`
 	}
+
+	Creem CreemConfig
 
 	Service struct {
 		Backends []struct {

@@ -88,6 +88,11 @@ const allRoutes: Array<RouteRecordRaw> = [
         meta: {containerClass: 'uk-container-expand'},
     },
     {
+        path: '/pass',
+        name: 'pass',
+        component: () => import('@/pages/general/Pass.vue'),
+    },
+    {
         path: '/sponsor',
         name: 'sponsor',
         component: () => import('@/pages/general/Sponsor.vue'),

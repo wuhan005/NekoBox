@@ -1172,6 +1172,122 @@
                 }
             }
         },
+        "/subscription/checkout": {
+            "post": {
+                "security": [
+                    {
+                        "SessionToken": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Subscriptions"
+                ],
+                "summary": "Create a subscription checkout",
+                "operationId": "createSubscriptionCheckout",
+                "parameters": [
+                    {
+                        "description": "Subscription plan",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CheckoutSubscription"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SubscriptionCheckout"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body or unknown billing period",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Sign-in required",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "Subscription not found",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "Creem checkout unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "Subscription unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/subscription/plans/{code}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Subscriptions"
+                ],
+                "summary": "Get a subscription plan",
+                "operationId": "getSubscriptionPlan",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Subscription plan code",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SubscriptionPlan"
+                        }
+                    },
+                    "404": {
+                        "description": "Subscription not found",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/users/{domain}/profile": {
             "get": {
                 "produces": [
@@ -1496,6 +1612,25 @@
                     "enum": [
                         "recaptcha",
                         "go_captcha"
+                    ]
+                }
+            }
+        },
+        "CheckoutSubscription": {
+            "type": "object",
+            "required": [
+                "code",
+                "period"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "period": {
+                    "type": "string",
+                    "enum": [
+                        "month",
+                        "year"
                     ]
                 }
             }
@@ -1937,6 +2072,68 @@
                 }
             }
         },
+        "SubscriptionCheckout": {
+            "type": "object",
+            "required": [
+                "url"
+            ],
+            "properties": {
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "SubscriptionPlan": {
+            "type": "object",
+            "required": [
+                "code",
+                "prices"
+            ],
+            "properties": {
+                "code": {
+                    "description": "Code identifies the plan.",
+                    "type": "string"
+                },
+                "prices": {
+                    "description": "Prices lists the billing periods with a valid price, shortest period first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SubscriptionPrice"
+                    }
+                }
+            }
+        },
+        "SubscriptionPrice": {
+            "type": "object",
+            "required": [
+                "currency",
+                "enabled",
+                "period",
+                "priceCents"
+            ],
+            "properties": {
+                "currency": {
+                    "description": "Currency is the ISO 4217 currency code of the price.",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Enabled reports whether the period can be checked out.",
+                    "type": "boolean"
+                },
+                "period": {
+                    "description": "Period is the length of time granted by one purchase.",
+                    "type": "string",
+                    "enum": [
+                        "month",
+                        "year"
+                    ]
+                },
+                "priceCents": {
+                    "description": "PriceCents is the price in the smallest unit of the currency.",
+                    "type": "integer"
+                }
+            }
+        },
         "ThemeSettings": {
             "type": "object",
             "properties": {
@@ -2013,6 +2210,7 @@
                 "avatar",
                 "background",
                 "domain",
+                "features",
                 "harassmentSetting",
                 "intro",
                 "name",
@@ -2027,6 +2225,10 @@
                 },
                 "domain": {
                     "type": "string"
+                },
+                "features": {
+                    "type": "object",
+                    "additionalProperties": {}
                 },
                 "harassmentSetting": {
                     "type": "string",

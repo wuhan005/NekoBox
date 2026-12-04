@@ -1,0 +1,112 @@
+package route
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/cockroachdb/errors"
+	"github.com/sirupsen/logrus"
+
+	"github.com/wuhan005/NekoBox/internal/conf"
+	"github.com/wuhan005/NekoBox/internal/context"
+	"github.com/wuhan005/NekoBox/internal/creem"
+	"github.com/wuhan005/NekoBox/internal/db"
+)
+
+type WebhookHandler struct{}
+
+func NewWebhookHandler() *WebhookHandler {
+	return &WebhookHandler{}
+}
+
+func (*WebhookHandler) Creem(ctx context.Context) error {
+	if !conf.Creem.Ready() {
+		return ctx.Error(http.StatusServiceUnavailable, "支付服务暂未开放")
+	}
+
+	request := ctx.Request().Request
+	body, err := io.ReadAll(http.MaxBytesReader(ctx.ResponseWriter(), request.Body, 1<<20))
+	if err != nil {
+		return ctx.Error(http.StatusBadRequest, "无效的回调请求")
+	}
+
+	event, err := creem.ParseWebhook(body, request.Header.Get(creem.WebhookSignatureHeader), conf.Creem.WebhookSecret)
+	if errors.Is(err, creem.ErrInvalidWebhookSignature) {
+		return ctx.Error(http.StatusUnauthorized, "回调签名无效")
+	}
+	if err != nil {
+		return ctx.Error(http.StatusBadRequest, "无效的回调请求")
+	}
+	switch event.Type {
+	case creem.EventCheckoutCompleted:
+		return handleCreemCheckout(ctx, event)
+	case creem.EventRefundCreated:
+		return handleCreemRefund(ctx, event)
+	default:
+		return ctx.Success()
+	}
+}
+
+func handleCreemCheckout(ctx context.Context, event creem.WebhookEvent) error {
+	checkout, err := event.CompletedCheckout()
+	if err != nil {
+		return ctx.Error(http.StatusBadRequest, "无效的回调请求")
+	}
+	productID := checkout.Order.ProductID
+	if checkout.Status != "completed" || checkout.Order.Status != "paid" ||
+		productID == "" || checkout.Product.ID != productID || checkout.Product.BillingType != creem.BillingTypeOneTime {
+		return ctx.Success()
+	}
+
+	reference, _ := checkout.Metadata["nekobox_reference"].(string)
+	userIDText, _, _ := strings.Cut(reference, ".")
+	userID, err := strconv.ParseUint(userIDText, 10, strconv.IntSize)
+	if err != nil || userID == 0 || !hmac.Equal([]byte(reference), []byte(creemUserReference(userIDText, productID))) {
+		return ctx.Success()
+	}
+	if checkout.Order.ID == "" || checkout.Order.CreatedAt.IsZero() {
+		return ctx.Error(http.StatusBadRequest, "付款订单信息不完整")
+	}
+
+	requestContext := ctx.Request().Context()
+	plan, err := db.Subscriptions.ByCreemProductID(requestContext, productID)
+	if err == nil {
+		err = db.UserSubscriptions.Grant(requestContext, uint(userID), plan, checkout.Order.ID, checkout.Order.CreatedAt)
+	}
+	if err != nil {
+		logrus.WithContext(requestContext).WithError(err).Error("Failed to grant subscription period")
+		return ctx.ServerError()
+	}
+	return ctx.Success()
+}
+
+func handleCreemRefund(ctx context.Context, event creem.WebhookEvent) error {
+	refund, err := event.Refund()
+	if err != nil {
+		return ctx.Error(http.StatusBadRequest, "无效的回调请求")
+	}
+	if !refund.IsFull() {
+		return ctx.Success()
+	}
+	orderID := refund.Transaction.OrderID
+	if orderID == "" {
+		return ctx.Error(http.StatusBadRequest, "退款订单信息不完整")
+	}
+	requestContext := ctx.Request().Context()
+	if err := db.SubscriptionRefunds.CreateIfNotExist(requestContext, orderID); err != nil {
+		logrus.WithContext(requestContext).WithField("creem_order_id", orderID).WithError(err).Error("Failed to record subscription refund")
+		return ctx.ServerError()
+	}
+	return ctx.Success()
+}
+
+func creemUserReference(userID, productID string) string {
+	mac := hmac.New(sha256.New, []byte(conf.Creem.WebhookSecret))
+	_, _ = mac.Write([]byte("nekobox-account:" + userID + ":" + productID))
+	return userID + "." + hex.EncodeToString(mac.Sum(nil))
+}
