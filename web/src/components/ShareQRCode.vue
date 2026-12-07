@@ -80,6 +80,7 @@ const qrcodeVal = useQRCode(computed(() => props.qrcode || ''), {
         background: #fff;
         border: 2px solid #ffffff;
         border-radius: 5%;
+        object-fit: cover;
       }
     }
 

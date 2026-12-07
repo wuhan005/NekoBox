@@ -47,6 +47,12 @@ const props = defineProps({
   display: inline-block;
   position: relative;
 }
+.profile-avatar img {
+  display: block;
+  width: 100px;
+  height: 100px;
+  object-fit: cover;
+}
 .pass-badge {
   position: absolute;
   right: 0;

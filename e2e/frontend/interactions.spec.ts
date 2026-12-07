@@ -200,3 +200,30 @@ test('question details preserve user line breaks', async ({page}) => {
     await page.goto('/_/alice/1');
     await expect(page.locator('h4')).toHaveText('First line\nSecond line', {useInnerText: true});
 });
+
+for (const {label, width, height} of [
+    {label: 'wide', width: 200, height: 100},
+    {label: 'tall', width: 100, height: 200},
+]) {
+    test(`a ${label} non-square avatar stays circular on the profile card and unstretched in the share QR modal`, async ({page}) => {
+        const nonSquareAvatar = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#5b3fc5"/></svg>`)}`;
+        await page.route('**/api/users/alice/profile', r => respond(r, {...profile('alice'), avatar: nonSquareAvatar}));
+        await page.goto('/@alice');
+
+        const profileAvatar = page.locator('.profile-avatar img');
+        await expect(profileAvatar).toBeVisible();
+        await expect.poll(() => profileAvatar.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+        const profileBox = await profileAvatar.boundingBox();
+        expect(profileBox!.width).toBe(100);
+        expect(profileBox!.height).toBe(100);
+        await expect(profileAvatar).toHaveCSS('object-fit', 'cover');
+
+        await page.locator('a[href="#qrcode-modal"]').click();
+        const qrAvatar = page.locator('#qrcode-modal .avatar');
+        await expect(qrAvatar).toBeVisible();
+        await expect.poll(() => qrAvatar.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+        const qrBox = await qrAvatar.boundingBox();
+        expect(Math.abs(qrBox!.width - qrBox!.height)).toBeLessThanOrEqual(1);
+        await expect(qrAvatar).toHaveCSS('object-fit', 'cover');
+    });
+}
