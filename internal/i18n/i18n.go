@@ -161,6 +161,27 @@ func normalizeAcceptLanguage(r *http.Request) {
 	}
 }
 
+// stripLangSetCookie removes any Set-Cookie header for CookieName while keeping other cookies intact.
+func stripLangSetCookie(headers http.Header) {
+	cookies := headers.Values("Set-Cookie")
+	if len(cookies) == 0 {
+		return
+	}
+	prefix := CookieName + "="
+	kept := make([]string, 0, len(cookies))
+	for _, cookie := range cookies {
+		if strings.HasPrefix(cookie, prefix) {
+			continue
+		}
+		kept = append(kept, cookie)
+	}
+	if len(kept) == 0 {
+		headers.Del("Set-Cookie")
+	} else {
+		headers["Set-Cookie"] = kept
+	}
+}
+
 // Middleware injects the request's Locale via flamego/i18n, resolving ?lang, the lang cookie,
 // Accept-Language, and finally falling back to Simplified Chinese.
 func Middleware() flamego.Handler {
@@ -177,9 +198,14 @@ func Middleware() flamego.Handler {
 		Cookie: flamei18n.CookieOptions{Name: CookieName, HTTPOnly: false},
 	})
 	return flamego.ContextInvoker(func(c flamego.Context) {
+		explicit := HasExplicitLanguage(c.Request().Request)
 		normalizeAcceptLanguage(c.Request().Request)
 		if _, err := c.Invoke(handler); err != nil {
 			panic("i18n: " + err.Error())
+		}
+		// Do not persist an inferred default language cookie before Contexter can apply the account's saved language.
+		if !explicit {
+			stripLangSetCookie(c.ResponseWriter().Header())
 		}
 	})
 }

@@ -94,6 +94,20 @@ func TestMiddlewareResolution(t *testing.T) {
 			f.ServeHTTP(rec, req)
 			require.Equal(t, http.StatusOK, rec.Code)
 			assert.Equal(t, tc.wantLang+"|"+tc.wantContains, rec.Body.String())
+
+			var langCookies []*http.Cookie
+			for _, cookie := range rec.Result().Cookies() {
+				if cookie.Name == CookieName {
+					langCookies = append(langCookies, cookie)
+				}
+			}
+			if tc.name == "default fallback" || tc.name == "Accept-Language unsupported falls back to zh-CN" {
+				assert.Empty(t, langCookies, "inferred default should not persist a lang cookie")
+			}
+			if tc.name == "query overrides cookie and Accept-Language" {
+				require.Len(t, langCookies, 1)
+				assert.Equal(t, LangKo, langCookies[0].Value)
+			}
 		})
 	}
 }

@@ -1,14 +1,14 @@
 <template>
   <span ref="rootRef" class="language-switch">
-    <a
-        href="#"
-        role="button"
+    <button
+        ref="triggerRef"
+        type="button"
         class="language-switch-trigger"
         :title="triggerTitle"
         :aria-label="triggerTitle"
         aria-haspopup="menu"
         :aria-expanded="open"
-        @click.prevent="toggle"
+        @click="toggle"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -23,7 +23,7 @@
            class="language-chevron" :class="{ 'language-chevron-open': open }" aria-hidden="true">
         <path d="M6 12l4-4 4 4"/>
       </svg>
-    </a>
+    </button>
     <div v-if="open" class="uk-dropdown uk-open language-switch-menu" role="menu">
       <ul class="uk-nav uk-dropdown-nav">
         <li
@@ -47,14 +47,15 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, onUnmounted, ref} from 'vue'
+import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {type AppLocale, LOCALE_OPTIONS} from '@/i18n'
-import {setLocalePreference} from '@/utils/locale.ts'
+import {languageSaveFailed, retrySaveLocale, setLocalePreference} from '@/utils/locale.ts'
 
 const {locale, t} = useI18n()
 const open = ref(false)
 const rootRef = ref<HTMLElement | null>(null)
+const triggerRef = ref<HTMLButtonElement | null>(null)
 
 const activeLocale = computed(() => locale.value as AppLocale)
 const activeLabel = computed(() => LOCALE_OPTIONS.find(o => o.value === activeLocale.value)?.label ?? '')
@@ -64,10 +65,24 @@ const toggle = () => {
   open.value = !open.value
 }
 
-const select = async (next: AppLocale) => {
+const closeAndFocusTrigger = () => {
   open.value = false
-  if (next === activeLocale.value) return
-  await setLocalePreference(next)
+  void nextTick(() => triggerRef.value?.focus())
+}
+
+const select = async (next: AppLocale) => {
+  closeAndFocusTrigger()
+  try {
+    if (next === activeLocale.value) {
+      if (languageSaveFailed.value) {
+        await retrySaveLocale({notify: false})
+      }
+      return
+    }
+    await setLocalePreference(next)
+  } catch {
+    // Keep the current language active if the locale bundle fails to download.
+  }
 }
 
 const handleDocumentClick = (event: MouseEvent) => {
@@ -79,7 +94,7 @@ const handleDocumentClick = (event: MouseEvent) => {
 
 const handleKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape' && open.value) {
-    open.value = false
+    closeAndFocusTrigger()
   }
 }
 
@@ -105,9 +120,13 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  line-height: inherit;
   color: inherit;
-  text-decoration: none;
-  vertical-align: baseline;
+  cursor: pointer;
 }
 
 .language-switch-trigger:hover {

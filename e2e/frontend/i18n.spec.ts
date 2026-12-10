@@ -89,7 +89,7 @@ test('restored session syncs account language and settings page updates it on se
     await expect(page.locator('nav').getByRole('link', {name: 'ログイン', exact: true})).toBeVisible();
 });
 
-test('legal document loads translated content when non-Chinese locale is active', async ({page, baseURL}) => {
+test('legal document loads translated content and falls back cleanly on error', async ({page, baseURL}) => {
     await mockFrontendRoutes({page, baseURL});
     await page.addInitScript(() => localStorage.setItem('nekobox.lang', 'en'));
 
@@ -98,4 +98,90 @@ test('legal document loads translated content when non-Chinese locale is active'
     await expect(page.getByRole('note')).toContainText('Simplified Chinese version shall prevail');
     await expect(page.locator('.legal-document h1').first()).toContainText('Terms of Service');
     await expect(page).toHaveTitle('Terms of Service - NekoBox');
+
+    // Simulate a failed translation chunk when navigating to Privacy Policy.
+    await page.route('**/src/content/en/privacy.md*', route => route.abort('failed'));
+    await page.getByRole('link', {name: 'Privacy Policy', exact: true}).click();
+    await expect(page).toHaveURL('/privacy');
+    await expect(page.getByRole('note')).toContainText('Failed to load the translated document');
+    await expect(page.locator('.legal-document h1').first()).toContainText('隐私政策');
+    await expect(page).toHaveTitle('Privacy Policy - NekoBox');
+});
+
+test('language switcher supports keyboard activation and restores focus appropriately', async ({page, baseURL}) => {
+    await mockFrontendRoutes({page, baseURL});
+    await page.goto('/');
+
+    const trigger = page.locator('.language-switch-trigger');
+    await trigger.focus();
+    await page.keyboard.press('Space');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('menuitemradio', {name: 'English'})).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(trigger).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('menuitemradio', {name: 'English'}).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(trigger).toBeFocused();
+
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('nav').first().click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(trigger).not.toBeFocused();
+});
+
+test('failed language save surfaces retry control and retries saving active locale', async ({page, baseURL}) => {
+    let attempts = 0;
+    const savedBodies: string[] = [];
+
+    await mockFrontend({page, baseURL});
+    await page.route('**/api/mine/settings/language', route => {
+        if (route.request().method() === 'GET') {
+            return respond(route, {language: 'en'});
+        }
+        attempts++;
+        const body = route.request().postDataJSON() as {language: string};
+        savedBodies.push(body.language);
+        if (attempts === 1) {
+            return respond(route, {msg: 'save failed'}, 500);
+        }
+        return respond(route, 'Language settings updated');
+    });
+
+    await page.goto('/settings');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await page.getByRole('tab', {name: 'Preferences', exact: true}).click();
+    await page.locator('#settings-language').selectOption('ja');
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+    const retryButton = page.getByRole('button', {name: '再試行', exact: true});
+    await expect(retryButton).toBeVisible();
+
+    await retryButton.click();
+    await expect(retryButton).toBeHidden();
+    await expect.poll(() => savedBodies).toEqual(['ja', 'ja']);
+});
+
+test('sign-in still completes if the saved locale bundle fails to download', async ({page, baseURL}) => {
+    await mockFrontendRoutes({page, baseURL});
+    await page.route('**/src/locales/ko.ts*', route => route.abort('failed'));
+    await page.route('**/api/auth/sign-in', route => respond(route, {
+        profile: {uid: 'alice', domain: 'alice', name: 'Alice', language: 'ko'},
+        sessionID: 'test-session',
+    }));
+    await page.route('**/api/mine/settings/language', route => respond(route, {language: 'ko'}));
+
+    await page.goto('/sign-in');
+    await page.locator('input[name="email"]').fill('alice@example.com');
+    await page.locator('input[name="password"]').fill('Password123!');
+    await page.locator('button[type="submit"]').click();
+
+    await expect(page).toHaveURL('/@alice');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+    await expect(page.locator('nav').getByRole('link', {name: '设置', exact: true})).toBeVisible();
 });

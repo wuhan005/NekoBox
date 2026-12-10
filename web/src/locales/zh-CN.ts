@@ -4,6 +4,7 @@ export default {
         loadMore: '加载更多',
         noMoreQuestions: '无更多提问',
         reload: '重新加载',
+        retry: '重试',
         back: '返回',
         submitting: '提交中...',
         saving: '保存中...',
@@ -41,6 +42,7 @@ export default {
         privacy: '隐私政策',
         deactivationTerms: '账号注销协议',
         nonChineseNotice: '',
+        fallbackNotice: '',
     },
     fields: {
         email: '电子邮箱',
@@ -177,6 +179,7 @@ export default {
         preferences: {
             languageLabel: '界面语言',
             languageHint: '语言设置会同步到你的账号，并在所有设备上生效。',
+            languageSaveFailed: '语言配置保存失败，请重试。',
             themeLabel: '外观主题',
             themeHint: '选择浅色、深色或跟随系统外观。',
         },

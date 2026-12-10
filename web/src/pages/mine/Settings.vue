@@ -133,6 +133,17 @@
           </select>
         </div>
         <p class="uk-text-meta uk-margin-small-top">{{ t('settings.preferences.languageHint') }}</p>
+        <div v-if="languageSaveFailed" class="uk-alert uk-alert-danger uk-text-small uk-margin-small-top" role="alert">
+          {{ t('settings.preferences.languageSaveFailed') }}
+          <button
+              type="button"
+              class="uk-button uk-button-default uk-button-small uk-margin-small-left"
+              :disabled="languageSaving"
+              @click="handleRetryLanguageSave"
+          >
+            {{ t('common.retry') }}
+          </button>
+        </div>
       </div>
 
       <div class="uk-margin">
@@ -190,7 +201,7 @@ import type {
 } from "@/api/api.ts";
 import {Form, Field, ErrorMessage} from 'vee-validate';
 import {type AppLocale, LOCALE_OPTIONS, parseLocale} from "@/i18n";
-import {setLocalePreference} from "@/utils/locale.ts";
+import {languageSaveFailed, retrySaveLocale, setLocalePreference} from "@/utils/locale.ts";
 import {ToastSuccess} from "@/utils/notify.ts";
 import {normalizeThemePreference, setThemePreference, THEME_PREFERENCES, type ThemePreference} from "@/utils/theme.ts";
 import {useAppStore, useAuthStore} from "@/store";
@@ -220,11 +231,24 @@ const handleChangeTab = (tab: string) => {
 const currentLanguage = computed(() => locale.value as AppLocale)
 const languageSaving = ref<boolean>(false)
 const handleLanguageChange = async (event: Event) => {
-  const next = parseLocale((event.target as HTMLSelectElement).value)
-  if (!next || next === currentLanguage.value || languageSaving.value) return
+  const select = event.target as HTMLSelectElement
+  const next = parseLocale(select.value)
+  if (!next || languageSaving.value) return
+  if (next === currentLanguage.value && !languageSaveFailed.value) return
   languageSaving.value = true
   try {
     await setLocalePreference(next, {notify: true})
+  } catch {
+    select.value = currentLanguage.value
+  } finally {
+    if (!isUnmounted) languageSaving.value = false
+  }
+}
+const handleRetryLanguageSave = async () => {
+  if (languageSaving.value) return
+  languageSaving.value = true
+  try {
+    await retrySaveLocale({notify: true})
   } finally {
     if (!isUnmounted) languageSaving.value = false
   }

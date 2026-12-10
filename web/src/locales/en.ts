@@ -6,6 +6,7 @@ const en: typeof zhCN = {
         loadMore: 'Load More',
         noMoreQuestions: 'No more questions',
         reload: 'Reload',
+        retry: 'Retry',
         back: 'Back',
         submitting: 'Submitting...',
         saving: 'Saving...',
@@ -43,6 +44,7 @@ const en: typeof zhCN = {
         privacy: 'Privacy Policy',
         deactivationTerms: 'Account Deactivation Agreement',
         nonChineseNotice: 'This translation is provided for convenience. In the event of any discrepancy, the Simplified Chinese version shall prevail.',
+        fallbackNotice: 'Failed to load the translated document. Displaying the Simplified Chinese original instead.',
     },
     fields: {
         email: 'Email',
@@ -179,6 +181,7 @@ const en: typeof zhCN = {
         preferences: {
             languageLabel: 'Display Language',
             languageHint: 'Your language choice is saved to your account and synced across devices.',
+            languageSaveFailed: 'Failed to save your language preference. Please try again.',
             themeLabel: 'Appearance Theme',
             themeHint: 'Choose Light, Dark, or follow your system preference.',
         },

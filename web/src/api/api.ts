@@ -68,7 +68,7 @@ export interface HarassmentSettings {
 }
 
 export interface LanguageSettings {
-  /** Language is absent if the user has never chosen one. */
+  /** Language is absent if no language is stored. */
   language?: "zh-CN" | "en" | "ja" | "ko";
 }
 

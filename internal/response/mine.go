@@ -60,6 +60,6 @@ type ThemeSettings struct {
 } // @name ThemeSettings
 
 type LanguageSettings struct {
-	// Language is absent if the user has never chosen one.
+	// Language is absent if no language is stored.
 	Language string `json:"language,omitempty" enums:"zh-CN,en,ja,ko"`
 } // @name LanguageSettings

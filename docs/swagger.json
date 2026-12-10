@@ -1781,7 +1781,7 @@
             "type": "object",
             "properties": {
                 "language": {
-                    "description": "Language is absent if the user has never chosen one.",
+                    "description": "Language is absent if no language is stored.",
                     "type": "string",
                     "enum": [
                         "zh-CN",

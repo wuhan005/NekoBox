@@ -6,6 +6,7 @@ const ko: typeof zhCN = {
         loadMore: '더 보기',
         noMoreQuestions: '더 이상 질문이 없습니다',
         reload: '다시 불러오기',
+        retry: '다시 시도',
         back: '뒤로',
         submitting: '제출 중...',
         saving: '저장 중...',
@@ -43,6 +44,7 @@ const ko: typeof zhCN = {
         privacy: '개인정보 처리방침',
         deactivationTerms: '계정 비활성화 약관',
         nonChineseNotice: '본 한국어 번역은 이용자의 편의를 위해 제공됩니다. 내용 해석에 차이가 있는 경우 중국어 간체 원문이 우선합니다.',
+        fallbackNotice: '한국어 버전을 불러오지 못해 중국어 간체 원문을 표시합니다.',
     },
     fields: {
         email: '이메일',
@@ -179,6 +181,7 @@ const ko: typeof zhCN = {
         preferences: {
             languageLabel: '표시 언어',
             languageHint: '언어 설정은 계정에 저장되어 모든 기기에 동기화됩니다.',
+            languageSaveFailed: '언어 설정 저장에 실패했습니다. 다시 시도해 주세요.',
             themeLabel: '화면 테마',
             themeHint: '라이트, 다크 또는 시스템 테마 자동 전환을 선택할 수 있습니다.',
         },

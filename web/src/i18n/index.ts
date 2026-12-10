@@ -111,7 +111,8 @@ export function loadLocale(locale: AppLocale): Promise<void> {
         pending = localeLoaders[locale]()
             .then(([messages, veeMessages]) => {
                 i18n.global.setLocaleMessage(locale, messages.default)
-                localize(VEE_LOCALES[locale], veeMessages.default)
+                // Object-form localize merges the dictionary without changing the active vee-validate locale.
+                localize({[VEE_LOCALES[locale]]: veeMessages.default})
                 loadedLocales.add(locale)
             })
             .finally(() => pendingLocales.delete(locale))

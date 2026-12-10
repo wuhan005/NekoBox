@@ -77,7 +77,11 @@ const handleSignIn = async () => {
       return
     }
     const {data: res} = await api.auth.signIn(signInForm.value)
-    await applySavedLocale(res.profile.language)
+    try {
+      await applySavedLocale(res.profile.language)
+    } catch {
+      // Continue signing in with the current language if the saved locale bundle fails to download.
+    }
     ToastSuccess(t('auth.signInSuccess'))
     authStore.signIn(res.profile, res.sessionID)
     const target = typeof route.query.to === 'string' ? route.query.to : ''

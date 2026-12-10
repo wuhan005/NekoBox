@@ -6,6 +6,7 @@ const ja: typeof zhCN = {
         loadMore: 'もっと見る',
         noMoreQuestions: 'これ以上質問はありません',
         reload: '再読み込み',
+        retry: '再試行',
         back: '戻る',
         submitting: '送信中...',
         saving: '保存中...',
@@ -43,6 +44,7 @@ const ja: typeof zhCN = {
         privacy: 'プライバシーポリシー',
         deactivationTerms: 'アカウント停止規約',
         nonChineseNotice: 'この日本語訳は便宜上提供されるものです。解釈に相違がある場合は簡体字中国語版が優先されます。',
+        fallbackNotice: '日本語版の読み込みに失敗したため、簡体字中国語版を表示しています。',
     },
     fields: {
         email: 'メールアドレス',
@@ -179,6 +181,7 @@ const ja: typeof zhCN = {
         preferences: {
             languageLabel: '表示言語',
             languageHint: '言語設定はアカウントに保存され、すべてのデバイスで同期されます。',
+            languageSaveFailed: '言語設定の保存に失敗しました。もう一度お試しください。',
             themeLabel: '外観テーマ',
             themeHint: 'ライト、ダーク、またはシステム設定に合わせるかを選択できます。',
         },

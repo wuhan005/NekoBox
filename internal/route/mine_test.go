@@ -150,13 +150,17 @@ func TestLanguageSettings(t *testing.T) {
 	require.NoError(t, json.Unmarshal(signIn2.Body.Bytes(), &auth2))
 	require.Equal(t, "ja", auth2.Data.Profile.Language)
 
-	// Without explicit language headers, authenticated API responses fall back to user's saved language.
+	// Without explicit language headers, authenticated API responses fall back to user's saved language
+	// and do not emit a default lang cookie that would override the saved preference on later requests.
 	badTheme := httptest.NewRecorder()
 	badThemeReq := httptest.NewRequest(http.MethodPut, "/api/mine/settings/theme", strings.NewReader(`{"theme":"sepia"}`))
 	badThemeReq.Header.Set("Authorization", "Token "+sessionID)
 	router.ServeHTTP(badTheme, badThemeReq)
 	require.Equal(t, http.StatusBadRequest, badTheme.Code)
 	require.Contains(t, badTheme.Body.String(), "不明なテーマです")
+	for _, cookie := range badTheme.Result().Cookies() {
+		require.NotEqual(t, "lang", cookie.Name)
+	}
 }
 
 func TestExportAccountData(t *testing.T) {

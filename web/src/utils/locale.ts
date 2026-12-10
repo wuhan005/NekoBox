@@ -1,4 +1,4 @@
-import {watch} from 'vue'
+import {ref, watch} from 'vue'
 import {api} from '@/api/client.ts'
 import {
     type AppLocale,
@@ -15,9 +15,27 @@ import {ToastSuccess} from '@/utils/notify.ts'
 
 const ACCOUNT_SAVE_DELAY_MS = 300
 
-// Incremented on every explicit local change so an earlier account fetch cannot overwrite it.
+// Incremented on every explicit local/cross-tab change so an earlier account fetch cannot overwrite it.
 let localRevision = 0
 let saveTimer: number | undefined
+
+interface SaveJob {
+    locale: AppLocale
+    sessionID: string
+    notify: boolean
+    waiters: Array<(saved: boolean) => void>
+}
+
+let saveInFlight = false
+let pendingSave: SaveJob | null = null
+
+/** True when the most recent account language save failed and can be retried for the active locale. */
+export const languageSaveFailed = ref(false)
+
+function activeSessionID(): string {
+    const authStore = useAuthStore()
+    return authStore.isSignedIn ? authStore.sessionID : ''
+}
 
 function persistLocalLocale(locale: AppLocale) {
     try {
@@ -34,33 +52,107 @@ async function applyAndPersist(next: AppLocale) {
     }
 }
 
+function clearPendingSave(result: boolean) {
+    if (!pendingSave) return
+    const waiters = pendingSave.waiters
+    pendingSave = null
+    for (const resolve of waiters) resolve(result)
+}
+
+async function flushSaveQueue() {
+    if (saveInFlight) return
+    saveInFlight = true
+    try {
+        while (pendingSave) {
+            const job = pendingSave
+            pendingSave = null
+
+            if (!job.sessionID || activeSessionID() !== job.sessionID) {
+                for (const resolve of job.waiters) resolve(false)
+                continue
+            }
+
+            let saved = false
+            try {
+                const {data} = await api.mine.updateMineLanguageSettings(
+                    {language: job.locale},
+                    {silent: !job.notify},
+                )
+                saved = true
+                const stillCurrent = activeSessionID() === job.sessionID && !pendingSave
+                if (stillCurrent) {
+                    languageSaveFailed.value = false
+                    if (job.notify) ToastSuccess(data)
+                }
+            } catch {
+                // API errors are displayed by the interceptor when notify is true; keep local choice active.
+                if (activeSessionID() === job.sessionID && !pendingSave) {
+                    languageSaveFailed.value = true
+                }
+            }
+
+            for (const resolve of job.waiters) resolve(saved)
+        }
+    } finally {
+        saveInFlight = false
+    }
+}
+
+function enqueueSave(locale: AppLocale, sessionID: string, notify: boolean): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+        if (pendingSave) {
+            // Supersede any queued older choice so only the latest selection is sent next.
+            const previousWaiters = pendingSave.waiters
+            pendingSave = {
+                locale,
+                sessionID,
+                notify: notify || pendingSave.notify,
+                waiters: [resolve],
+            }
+            for (const prevResolve of previousWaiters) prevResolve(false)
+        } else {
+            pendingSave = {locale, sessionID, notify, waiters: [resolve]}
+        }
+        void flushSaveQueue()
+    })
+}
+
 /**
  * Switches the UI language, remembers it locally for guests and future visits,
- * and persists it to the signed-in user's account settings.
+ * and persists it to the initiating signed-in user's account settings.
+ * Returns whether the account save succeeded (or true when no save was needed).
  */
-export async function setLocalePreference(next: AppLocale, options: { notify?: boolean } = {}) {
-    const authStore = useAuthStore()
+export async function setLocalePreference(next: AppLocale, options: { notify?: boolean } = {}): Promise<boolean> {
+    const sessionID = activeSessionID()
     localRevision++
+    languageSaveFailed.value = false
     await applyAndPersist(next)
 
-    if (!authStore.isSignedIn || currentLocale() !== next) return
+    if (!sessionID || activeSessionID() !== sessionID || currentLocale() !== next) {
+        return true
+    }
 
     window.clearTimeout(saveTimer)
     if (options.notify) {
-        try {
-            const {data} = await api.mine.updateMineLanguageSettings({language: next})
-            ToastSuccess(data)
-        } catch {
-            // API errors are shown by the response interceptor; local choice remains active.
-        }
-        return
+        return enqueueSave(next, sessionID, true)
     }
 
     saveTimer = window.setTimeout(() => {
-        if (!authStore.isSignedIn) return
-        api.mine.updateMineLanguageSettings({language: next}, {silent: true}).catch(() => {
-        })
+        if (activeSessionID() !== sessionID || currentLocale() !== next) return
+        void enqueueSave(next, sessionID, false)
     }, ACCOUNT_SAVE_DELAY_MS)
+    return true
+}
+
+/** Retries saving the currently active locale to the signed-in account. */
+export function retrySaveLocale(options: { notify?: boolean } = {notify: true}): Promise<boolean> {
+    const sessionID = activeSessionID()
+    if (!sessionID) {
+        languageSaveFailed.value = false
+        return Promise.resolve(true)
+    }
+    window.clearTimeout(saveTimer)
+    return enqueueSave(currentLocale(), sessionID, options.notify ?? true)
 }
 
 /** Applies a language returned by the backend (e.g. from sign-in), ignoring absent or invalid values. */
@@ -71,13 +163,16 @@ export async function applySavedLocale(raw: string | undefined) {
 }
 
 /** Loads the signed-in user's saved language, keeping the local choice if none is stored yet. */
-async function syncAccountLocale() {
+async function syncAccountLocale(sessionID: string) {
     const revision = localRevision
     try {
         const {data} = await api.mine.getMineLanguageSettings({silent: true})
         const saved = parseLocale(data.language)
-        if (saved && revision === localRevision) {
-            await applyAndPersist(saved)
+        if (!saved) return
+        if (activeSessionID() !== sessionID || revision !== localRevision) return
+        await applyLocale(saved)
+        if (activeSessionID() === sessionID && revision === localRevision && currentLocale() === saved) {
+            persistLocalLocale(saved)
         }
     } catch {
         // Keep the cached/detected language when account settings cannot be fetched.
@@ -101,7 +196,9 @@ export function setupLocale() {
     window.addEventListener('storage', (e) => {
         if (e.key !== LOCALE_STORAGE_KEY) return
         const next = parseLocale(e.newValue)
-        if (next) void applyLocale(next).catch(() => {})
+        if (!next) return
+        localRevision++
+        void applyLocale(next).catch(() => {})
     })
 
     watch(() => i18n.global.locale.value, () => {
@@ -111,7 +208,10 @@ export function setupLocale() {
     watch(
         () => (authStore.isSignedIn ? authStore.sessionID : ''),
         (sessionID) => {
-            if (sessionID) void syncAccountLocale()
+            window.clearTimeout(saveTimer)
+            clearPendingSave(false)
+            languageSaveFailed.value = false
+            if (sessionID) void syncAccountLocale(sessionID)
         },
         {immediate: true},
     )

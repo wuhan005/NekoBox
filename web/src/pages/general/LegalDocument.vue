@@ -3,7 +3,8 @@
     <div v-if="notice" class="uk-alert uk-alert-primary uk-text-small" role="note">
       <p>{{ notice }}</p>
     </div>
-    <div v-html="html"></div>
+    <p v-if="loading" class="uk-text-muted" role="status">{{ t('common.loading') }}</p>
+    <div v-else v-html="html"></div>
   </article>
 </template>
 
@@ -44,8 +45,13 @@ const documentLoaders: Record<Exclude<AppLocale, 'zh-CN'>, Record<LegalPage, () 
 const props = defineProps<{page: LegalPage}>()
 const {locale, t} = useI18n()
 
-const html = ref<string>(zhDocuments[props.page])
-const notice = computed(() => t('legal.nonChineseNotice'))
+const html = ref<string>('')
+const loading = ref<boolean>(false)
+const fallbackToChinese = ref<boolean>(false)
+const notice = computed(() => {
+  if (loading.value) return ''
+  return fallbackToChinese.value ? t('legal.fallbackNotice') : t('legal.nonChineseNotice')
+})
 let loadSeq = 0
 
 watchEffect(() => {
@@ -54,15 +60,26 @@ watchEffect(() => {
   const seq = ++loadSeq
   if (currentLang === 'zh-CN' || !(currentLang in documentLoaders)) {
     html.value = zhDocuments[page]
+    fallbackToChinese.value = false
+    loading.value = false
     return
   }
+  loading.value = true
+  html.value = ''
+  fallbackToChinese.value = false
   const loader = documentLoaders[currentLang][page]
   void loader()
       .then((mod) => {
-        if (seq === loadSeq) html.value = mod.default
+        if (seq !== loadSeq) return
+        html.value = mod.default
+        fallbackToChinese.value = false
+        loading.value = false
       })
       .catch(() => {
-        if (seq === loadSeq) html.value = zhDocuments[page]
+        if (seq !== loadSeq) return
+        html.value = zhDocuments[page]
+        fallbackToChinese.value = true
+        loading.value = false
       })
 })
 </script>

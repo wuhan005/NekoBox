@@ -126,7 +126,7 @@ definitions:
   LanguageSettings:
     properties:
       language:
-        description: Language is absent if the user has never chosen one.
+        description: Language is absent if no language is stored.
         enum:
         - zh-CN
         - en
