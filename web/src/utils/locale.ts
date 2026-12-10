@@ -45,11 +45,11 @@ function persistLocalLocale(locale: AppLocale) {
     }
 }
 
-async function applyAndPersist(next: AppLocale) {
-    await applyLocale(next)
-    if (currentLocale() === next) {
-        persistLocalLocale(next)
-    }
+async function applyAndPersist(next: AppLocale, shouldCommit?: () => boolean): Promise<boolean> {
+    const applied = await applyLocale(next, shouldCommit)
+    if (!applied) return false
+    persistLocalLocale(next)
+    return true
 }
 
 function clearPendingSave(result: boolean) {
@@ -67,7 +67,7 @@ async function flushSaveQueue() {
             const job = pendingSave
             pendingSave = null
 
-            if (!job.sessionID || activeSessionID() !== job.sessionID) {
+            if (!job.sessionID || activeSessionID() !== job.sessionID || currentLocale() !== job.locale) {
                 for (const resolve of job.waiters) resolve(false)
                 continue
             }
@@ -79,14 +79,14 @@ async function flushSaveQueue() {
                     {silent: !job.notify},
                 )
                 saved = true
-                const stillCurrent = activeSessionID() === job.sessionID && !pendingSave
+                const stillCurrent = activeSessionID() === job.sessionID && currentLocale() === job.locale && !pendingSave
                 if (stillCurrent) {
                     languageSaveFailed.value = false
                     if (job.notify) ToastSuccess(data)
                 }
             } catch {
                 // API errors are displayed by the interceptor when notify is true; keep local choice active.
-                if (activeSessionID() === job.sessionID && !pendingSave) {
+                if (activeSessionID() === job.sessionID && currentLocale() === job.locale && !pendingSave) {
                     languageSaveFailed.value = true
                 }
             }
@@ -125,8 +125,9 @@ function enqueueSave(locale: AppLocale, sessionID: string, notify: boolean): Pro
 export async function setLocalePreference(next: AppLocale, options: { notify?: boolean } = {}): Promise<boolean> {
     const sessionID = activeSessionID()
     localRevision++
+    const applied = await applyAndPersist(next)
+    if (!applied) return false
     languageSaveFailed.value = false
-    await applyAndPersist(next)
 
     if (!sessionID || activeSessionID() !== sessionID || currentLocale() !== next) {
         return true
@@ -165,15 +166,12 @@ export async function applySavedLocale(raw: string | undefined) {
 /** Loads the signed-in user's saved language, keeping the local choice if none is stored yet. */
 async function syncAccountLocale(sessionID: string) {
     const revision = localRevision
+    const isStillOwner = () => activeSessionID() === sessionID && revision === localRevision
     try {
         const {data} = await api.mine.getMineLanguageSettings({silent: true})
         const saved = parseLocale(data.language)
-        if (!saved) return
-        if (activeSessionID() !== sessionID || revision !== localRevision) return
-        await applyLocale(saved)
-        if (activeSessionID() === sessionID && revision === localRevision && currentLocale() === saved) {
-            persistLocalLocale(saved)
-        }
+        if (!saved || !isStillOwner()) return
+        await applyAndPersist(saved, isStillOwner)
     } catch {
         // Keep the cached/detected language when account settings cannot be fetched.
     }
@@ -197,8 +195,15 @@ export function setupLocale() {
         if (e.key !== LOCALE_STORAGE_KEY) return
         const next = parseLocale(e.newValue)
         if (!next) return
-        localRevision++
-        void applyLocale(next).catch(() => {})
+        const revision = ++localRevision
+        void applyLocale(next, () => revision === localRevision)
+            .then((applied) => {
+                if (!applied) return
+                window.clearTimeout(saveTimer)
+                clearPendingSave(false)
+                languageSaveFailed.value = false
+            })
+            .catch(() => {})
     })
 
     watch(() => i18n.global.locale.value, () => {

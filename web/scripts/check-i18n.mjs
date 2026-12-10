@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import {readdirSync, readFileSync} from 'node:fs'
 import {dirname, join, relative} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import ts from 'typescript'
+import {parse as parseSfc} from 'vue/compiler-sfc'
 
 import {detectLocale, LOCALES, parseLocale} from '../src/i18n/detect.ts'
 import zhCN from '../src/locales/zh-CN.ts'
@@ -87,38 +89,64 @@ function walk(dir) {
     return out
 }
 
-function keepNewlines(source, start, end) {
+function replaceRangesKeepingNewlines(source, ranges) {
+    if (ranges.length === 0) return source
+    ranges.sort((a, b) => a.pos - b.pos)
     let out = ''
-    for (let i = start; i < end; i++) {
-        if (source[i] === '\n') out += '\n'
-    }
-    return out
-}
-
-function stripHtmlComments(source) {
-    let out = ''
-    let i = 0
-    while (i < source.length) {
-        if (source.startsWith('<!--', i)) {
-            const end = source.indexOf('-->', i + 4)
-            const stop = end === -1 ? source.length : end + 3
-            out += keepNewlines(source, i, stop)
-            i = stop
-            continue
+    let pos = 0
+    for (const range of ranges) {
+        if (range.pos < pos) continue
+        out += source.slice(pos, range.pos)
+        for (let i = range.pos; i < range.end; i++) {
+            if (source[i] === '\n') out += '\n'
         }
-        out += source[i]
-        i++
+        pos = range.end
     }
+    out += source.slice(pos)
     return out
 }
 
-function stripCodeComments(source) {
+function scriptKindFor(lang) {
+    switch (lang) {
+        case 'js':
+            return ts.ScriptKind.JS
+        case 'jsx':
+            return ts.ScriptKind.JSX
+        case 'tsx':
+            return ts.ScriptKind.TSX
+        default:
+            return ts.ScriptKind.TS
+    }
+}
+
+function stripTsComments(source, fileName = 'file.ts', lang = 'ts') {
+    const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, false, scriptKindFor(lang))
+    const ranges = []
+    const seen = new Set()
+    const collect = (list) => {
+        if (!list) return
+        for (const range of list) {
+            if (!seen.has(range.pos)) {
+                seen.add(range.pos)
+                ranges.push({pos: range.pos, end: range.end})
+            }
+        }
+    }
+    const visit = (node) => {
+        collect(ts.getLeadingCommentRanges(source, node.pos))
+        collect(ts.getTrailingCommentRanges(source, node.end))
+        for (const child of node.getChildren(sf)) visit(child)
+    }
+    visit(sf)
+    return replaceRangesKeepingNewlines(source, ranges)
+}
+
+function stripCssComments(source, allowLineComments = false) {
     let out = ''
     let i = 0
     while (i < source.length) {
         const ch = source[i]
-        // Skip quoted strings so patterns like "image/*" or "https://..." are never treated as comments.
-        if (ch === "'" || ch === '"' || ch === '`') {
+        if (ch === "'" || ch === '"') {
             const quote = ch
             out += ch
             i++
@@ -135,14 +163,52 @@ function stripCodeComments(source) {
             }
             continue
         }
+        // Skip unquoted url(...) so protocols like url(https://...) are not treated as // comments.
+        if (
+            (ch === 'u' || ch === 'U') &&
+            source.slice(i, i + 4).toLowerCase() === 'url(' &&
+            (i === 0 || !/[a-zA-Z0-9_-]/.test(source[i - 1]))
+        ) {
+            out += source.slice(i, i + 4)
+            i += 4
+            while (i < source.length) {
+                const c = source[i]
+                out += c
+                i++
+                if (c === '\\' && i < source.length) {
+                    out += source[i]
+                    i++
+                    continue
+                }
+                if (c === "'" || c === '"') {
+                    const quote = c
+                    while (i < source.length) {
+                        const qc = source[i]
+                        out += qc
+                        i++
+                        if (qc === '\\' && i < source.length) {
+                            out += source[i]
+                            i++
+                            continue
+                        }
+                        if (qc === quote) break
+                    }
+                    continue
+                }
+                if (c === ')') break
+            }
+            continue
+        }
         if (source.startsWith('/*', i)) {
             const end = source.indexOf('*/', i + 2)
             const stop = end === -1 ? source.length : end + 2
-            out += keepNewlines(source, i, stop)
+            for (let j = i; j < stop; j++) {
+                if (source[j] === '\n') out += '\n'
+            }
             i = stop
             continue
         }
-        if (source.startsWith('//', i)) {
+        if (allowLineComments && source.startsWith('//', i)) {
             const end = source.indexOf('\n', i + 2)
             if (end === -1) break
             out += '\n'
@@ -155,54 +221,95 @@ function stripCodeComments(source) {
     return out
 }
 
-function stripComments(source, isVue = false) {
-    if (!isVue) return stripCodeComments(source)
-    // In Vue SFCs, strip only HTML comments outside <script>/<style> so template attributes like
-    // accept="image/*" are never mistaken for JS/CSS block comments.
-    let out = ''
-    let i = 0
-    const tagRe = /<(script|style)\b[^>]*>/gi
-    while (i < source.length) {
-        tagRe.lastIndex = i
-        const match = tagRe.exec(source)
-        if (!match) {
-            out += stripHtmlComments(source.slice(i))
-            break
+function stripTemplateComments(templateBlock) {
+    if (!templateBlock.ast) return templateBlock.content
+    const baseOffset = templateBlock.loc.start.offset
+    const ranges = []
+    const walkAst = (node) => {
+        if (!node) return
+        // NodeTypes.COMMENT === 3 in @vue/compiler-core.
+        if (node.type === 3) {
+            ranges.push({
+                pos: node.loc.start.offset - baseOffset,
+                end: node.loc.end.offset - baseOffset,
+            })
+            return
         }
-        out += stripHtmlComments(source.slice(i, match.index))
-        const openEnd = match.index + match[0].length
-        const closeTag = `</${match[1].toLowerCase()}>`
-        const lower = source.toLowerCase()
-        const closeIdx = lower.indexOf(closeTag, openEnd)
-        if (closeIdx === -1) {
-            out += source.slice(match.index, openEnd) + stripCodeComments(source.slice(openEnd))
-            break
+        if (Array.isArray(node.children)) {
+            for (const child of node.children) walkAst(child)
         }
-        out += source.slice(match.index, openEnd)
-        out += stripCodeComments(source.slice(openEnd, closeIdx))
-        out += source.slice(closeIdx, closeIdx + closeTag.length)
-        i = closeIdx + closeTag.length
     }
-    return out
+    walkAst(templateBlock.ast)
+    return replaceRangesKeepingNewlines(templateBlock.content, ranges)
+}
+
+function extractScannableSections(source, relPath) {
+    if (!relPath.endsWith('.vue')) {
+        return {sections: [{startLine: 1, content: stripTsComments(source, relPath, 'ts')}], parseErrors: []}
+    }
+    const {descriptor, errors: parseErrors} = parseSfc(source, {filename: relPath})
+    if (parseErrors.length > 0) {
+        return {sections: [], parseErrors}
+    }
+    const sections = []
+    if (descriptor.template) {
+        sections.push({
+            startLine: descriptor.template.loc.start.line,
+            content: stripTemplateComments(descriptor.template),
+        })
+    }
+    if (descriptor.script) {
+        sections.push({
+            startLine: descriptor.script.loc.start.line,
+            content: stripTsComments(descriptor.script.content, relPath, descriptor.script.lang),
+        })
+    }
+    if (descriptor.scriptSetup) {
+        sections.push({
+            startLine: descriptor.scriptSetup.loc.start.line,
+            content: stripTsComments(descriptor.scriptSetup.content, relPath, descriptor.scriptSetup.lang),
+        })
+    }
+    for (const style of descriptor.styles) {
+        const allowLineComments = style.lang === 'less' || style.lang === 'scss' || style.lang === 'sass'
+        sections.push({
+            startLine: style.loc.start.line,
+            content: stripCssComments(style.content, allowLineComments),
+        })
+    }
+    for (const block of descriptor.customBlocks) {
+        sections.push({
+            startLine: block.loc.start.line,
+            content: block.content,
+        })
+    }
+    return {sections, parseErrors: []}
 }
 
 const HAN_RE = /\p{Script=Han}/u
 for (const file of walk(SRC_ROOT)) {
     const rel = relative(WEB_ROOT, file)
     const allowed = ALLOWLIST.get(rel) ?? []
-    const lines = stripComments(readFileSync(file, 'utf8'), file.endsWith('.vue')).split(/\r?\n/)
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i]
-        if (!HAN_RE.test(line)) continue
-        let scrubbed = line
-        for (const item of allowed) scrubbed = scrubbed.replaceAll(item, '')
-        if (HAN_RE.test(scrubbed)) {
-            errors.push(`${rel}:${i + 1}: untranslated Chinese text: ${line.trim()}`)
+    const source = readFileSync(file, 'utf8')
+    const {sections, parseErrors} = extractScannableSections(source, rel)
+    for (const err of parseErrors) {
+        errors.push(`${rel}: failed to parse Vue SFC: ${err.message}`)
+    }
+    for (const section of sections) {
+        const lines = section.content.split(/\r?\n/)
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i]
+            if (!HAN_RE.test(line)) continue
+            let scrubbed = line
+            for (const item of allowed) scrubbed = scrubbed.replaceAll(item, '')
+            if (HAN_RE.test(scrubbed)) {
+                errors.push(`${rel}:${section.startLine + i}: untranslated Chinese text: ${line.trim()}`)
+            }
         }
     }
 }
 
-// 3. Verify pure locale detection helpers.
+// 3. Verify pure locale detection and comment-stripping helpers.
 assert.equal(parseLocale('zh-CN'), 'zh-CN')
 assert.equal(parseLocale('en'), 'en')
 assert.equal(parseLocale('ja'), 'ja')
@@ -216,8 +323,27 @@ assert.equal(detectLocale(['ja-JP']), 'ja')
 assert.equal(detectLocale(['ko-KR']), 'ko')
 assert.equal(detectLocale(['fr-FR', 'de-DE']), 'en')
 assert.equal(detectLocale(['fr-FR', 'ja']), 'ja')
-assert.equal(stripComments('const a = "image/*"; /* 注释 */ const b = "ok" // 行注释\nconst u = "https://example.com"'), 'const a = "image/*";  const b = "ok" \nconst u = "https://example.com"')
-assert.equal(stripComments('<template><!-- 注释\n换行 --><input accept="image/*"><button>提交</button></template>', true), '<template>\n<input accept="image/*"><button>提交</button></template>')
+assert.equal(
+    stripTsComments('const a = "image/*"; /* 注释 */ const b = /[\'"]/; // 行注释\nconst c = `${`嵌套`}尾巴`'),
+    'const a = "image/*";  const b = /[\'"]/; \nconst c = `${`嵌套`}尾巴`',
+)
+assert.equal(
+    stripCssComments('/* 注释 */\n.a { background: url(https://example.com/a.png); content: "中文"; } // 行注释', true),
+    '\n.a { background: url(https://example.com/a.png); content: "中文"; } ',
+)
+assert.deepEqual(
+    extractScannableSections(
+        '<template>\n<!-- <script>注释</script> -->\n<!-- 多行\n注释 --><input accept="image/*"><button>提交</button>\n</template>\n<script setup lang="ts">\nconst re = /[\'"]/\n// 注释\nconst s = `${`a`}文案`\n</script>',
+        'Test.vue',
+    ),
+    {
+        sections: [
+            {startLine: 1, content: '\n\n\n<input accept="image/*"><button>提交</button>\n'},
+            {startLine: 6, content: '\nconst re = /[\'"]/\n\nconst s = `${`a`}文案`\n'},
+        ],
+        parseErrors: [],
+    },
+)
 
 if (errors.length > 0) {
     for (const err of errors) console.error(err)

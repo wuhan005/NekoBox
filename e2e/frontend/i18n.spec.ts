@@ -135,19 +135,19 @@ test('language switcher supports keyboard activation and restores focus appropri
     await expect(trigger).not.toBeFocused();
 });
 
-test('failed language save surfaces retry control and retries saving active locale', async ({page, baseURL}) => {
-    let attempts = 0;
+test('failed language save surfaces retry control, survives failed replacement bundle, and clears on retry or cross-tab sync', async ({page, baseURL}) => {
+    let failSaves = true;
     const savedBodies: string[] = [];
 
     await mockFrontend({page, baseURL});
+    await page.route('**/src/locales/ko.ts*', route => route.abort('failed'));
     await page.route('**/api/mine/settings/language', route => {
         if (route.request().method() === 'GET') {
             return respond(route, {language: 'en'});
         }
-        attempts++;
         const body = route.request().postDataJSON() as {language: string};
         savedBodies.push(body.language);
-        if (attempts === 1) {
+        if (failSaves) {
             return respond(route, {msg: 'save failed'}, 500);
         }
         return respond(route, 'Language settings updated');
@@ -162,9 +162,67 @@ test('failed language save surfaces retry control and retries saving active loca
     const retryButton = page.getByRole('button', {name: '再試行', exact: true});
     await expect(retryButton).toBeVisible();
 
+    // Selecting an unloaded bundle that fails to download keeps Japanese active and preserves the retry prompt.
+    await page.locator('#settings-language').selectOption('ko');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+    await expect(page.locator('#settings-language')).toHaveValue('ja');
+    await expect(retryButton).toBeVisible();
+
+    // Retrying persists Japanese and clears the alert.
+    failSaves = false;
     await retryButton.click();
     await expect(retryButton).toBeHidden();
     await expect.poll(() => savedBodies).toEqual(['ja', 'ja']);
+
+    // Fail another save, then accept a cross-tab storage switch to English; failure state must clear.
+    failSaves = true;
+    await page.locator('#settings-language').selectOption('zh-CN');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+    const zhRetryButton = page.getByRole('button', {name: '重试', exact: true});
+    await expect(zhRetryButton).toBeVisible();
+
+    await page.evaluate(() => {
+        window.dispatchEvent(new StorageEvent('storage', {
+            key: 'nekobox.lang',
+            oldValue: 'zh-CN',
+            newValue: 'en',
+        }));
+    });
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('button', {name: 'Retry', exact: true})).toBeHidden();
+    await expect(zhRetryButton).toBeHidden();
+});
+
+test('stale account language bundle cannot commit after signing out', async ({page, baseURL}) => {
+    let markRequested!: () => void;
+    let releaseJaBundle: (() => void) | undefined;
+    const jaBundleRequested = new Promise<void>(resolve => { markRequested = resolve; });
+
+    await mockFrontend({page, baseURL});
+    await page.route('**/api/mine/settings/language', route => respond(route, {language: 'ja'}));
+    await page.route('**/src/locales/ja.ts*', async route => {
+        markRequested();
+        await new Promise<void>(done => { releaseJaBundle = done; });
+        await route.continue();
+    });
+
+    try {
+        await page.goto('/settings', {waitUntil: 'domcontentloaded'});
+        await jaBundleRequested;
+        await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+
+        // Sign out before account A's Japanese locale bundle finishes downloading.
+        await page.getByRole('button', {name: '退出登录', exact: true}).click();
+        await expect(page).toHaveURL('/');
+
+        // Releasing the delayed bundle must not mutate the signed-out UI or cookie.
+        releaseJaBundle?.();
+        await page.waitForTimeout(300);
+        await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+        await expect.poll(() => page.evaluate(() => document.cookie)).not.toContain('lang=ja');
+    } finally {
+        releaseJaBundle?.();
+    }
 });
 
 test('sign-in still completes if the saved locale bundle fails to download', async ({page, baseURL}) => {

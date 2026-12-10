@@ -122,13 +122,14 @@ export function loadLocale(locale: AppLocale): Promise<void> {
 }
 
 /** Atomically applies all locale settings once the requested bundle is available. */
-export async function applyLocale(locale: AppLocale): Promise<void> {
+export async function applyLocale(locale: AppLocale, shouldCommit?: () => boolean): Promise<boolean> {
     const change = ++localeChange
     await loadLocale(locale)
-    if (change !== localeChange) return
+    if (change !== localeChange || (shouldCommit && !shouldCommit())) return false
     i18n.global.locale.value = locale
     setVeeLocale(VEE_LOCALES[locale])
     dayjs.locale(DAYJS_LOCALES[locale])
     document.documentElement.lang = locale
     document.cookie = `${LOCALE_COOKIE}=${locale}; path=/; max-age=31536000; samesite=lax`
+    return true
 }
