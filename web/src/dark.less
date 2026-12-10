@@ -257,6 +257,31 @@ html[data-theme="dark"] {
     }
   }
 
+  .uk-select-trigger:hover:not(:disabled) {
+    border-color: @dark-border-strong;
+  }
+
+  .uk-select-trigger-open {
+    border-color: @global-primary-background;
+  }
+
+  .uk-select-menu {
+    border-color: @dark-border;
+  }
+
+  .uk-select-option {
+    color: @dark-color;
+  }
+
+  .uk-select-option-focused {
+    background-color: fade(@dark-link-color, 16%);
+    color: @dark-emphasis-color;
+  }
+
+  .uk-select-option.uk-active {
+    color: @dark-link-color;
+  }
+
   .uk-checkbox,
   .uk-radio {
     border-color: @dark-border-strong;

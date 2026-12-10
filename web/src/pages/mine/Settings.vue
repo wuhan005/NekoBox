@@ -119,18 +119,13 @@
       <div class="uk-margin">
         <label class="uk-form-label" for="settings-language">{{ t('settings.preferences.languageLabel') }}</label>
         <div class="uk-form-controls uk-margin-small-top">
-          <select
+          <UkSelect
               id="settings-language"
-              name="language"
-              class="uk-select uk-form-width-medium"
-              :value="currentLanguage"
+              :model-value="currentLanguage"
+              :options="LOCALE_OPTIONS"
               :disabled="languageSaving"
               @change="handleLanguageChange"
-          >
-            <option v-for="option in LOCALE_OPTIONS" :key="option.value" :value="option.value">
-              {{ option.label }}
-            </option>
-          </select>
+          />
         </div>
         <p class="uk-text-meta uk-margin-small-top">{{ t('settings.preferences.languageHint') }}</p>
         <div v-if="languageSaveFailed" class="uk-alert uk-alert-danger uk-text-small uk-margin-small-top" role="alert">
@@ -149,17 +144,12 @@
       <div class="uk-margin">
         <label class="uk-form-label" for="settings-theme">{{ t('settings.preferences.themeLabel') }}</label>
         <div class="uk-form-controls uk-margin-small-top">
-          <select
+          <UkSelect
               id="settings-theme"
-              name="theme"
-              class="uk-select uk-form-width-medium"
-              :value="currentThemePreference"
+              :model-value="currentThemePreference"
+              :options="THEME_OPTIONS"
               @change="handleThemeChange"
-          >
-            <option v-for="option in THEME_PREFERENCES" :key="option" :value="option">
-              {{ t(`theme.${option}`) }}
-            </option>
-          </select>
+          />
         </div>
         <p class="uk-text-meta uk-margin-small-top">{{ t('settings.preferences.themeHint') }}</p>
       </div>
@@ -185,11 +175,13 @@
       </dl>
     </template>
   </UkTabs>
+  <hr class="uk-margin-small-bottom uk-margin-remove-adjacent">
 </template>
 
 <script setup lang="ts">
 import {computed, ref, onMounted, onUnmounted} from "vue";
 import {useI18n} from "vue-i18n";
+import UkSelect from "@/components/UkSelect.vue";
 import UkTabs from "@/components/UkTabs.vue";
 import {api} from "@/api/client.ts";
 import type {
@@ -230,16 +222,15 @@ const handleChangeTab = (tab: string) => {
 // ===== PREFERENCES ===== //
 const currentLanguage = computed(() => locale.value as AppLocale)
 const languageSaving = ref<boolean>(false)
-const handleLanguageChange = async (event: Event) => {
-  const select = event.target as HTMLSelectElement
-  const next = parseLocale(select.value)
+const handleLanguageChange = async (value: string) => {
+  const next = parseLocale(value)
   if (!next || languageSaving.value) return
   if (next === currentLanguage.value && !languageSaveFailed.value) return
   languageSaving.value = true
   try {
     await setLocalePreference(next, {notify: true})
   } catch {
-    select.value = currentLanguage.value
+    // Keep the current language active if the selected locale bundle fails to download.
   } finally {
     if (!isUnmounted) languageSaving.value = false
   }
@@ -255,8 +246,12 @@ const handleRetryLanguageSave = async () => {
 }
 
 const currentThemePreference = computed(() => normalizeThemePreference(appStore.theme))
-const handleThemeChange = (event: Event) => {
-  const next = normalizeThemePreference((event.target as HTMLSelectElement).value) as ThemePreference
+const THEME_OPTIONS = computed(() => THEME_PREFERENCES.map(option => ({
+  value: option,
+  label: t(`theme.${option}`),
+})))
+const handleThemeChange = (value: string) => {
+  const next = normalizeThemePreference(value) as ThemePreference
   setThemePreference(next)
 }
 

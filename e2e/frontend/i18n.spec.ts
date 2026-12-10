@@ -2,6 +2,11 @@ import {expect} from '@playwright/test';
 import {test} from './coverage';
 import {mockFrontend, mockFrontendRoutes, respond} from './helpers';
 
+async function selectDropdownOption(page: import('@playwright/test').Page, selector: string, label: string) {
+    await page.locator(selector).click();
+    await page.getByRole('option', {name: label, exact: true}).click();
+}
+
 test('guest language switch persists across reloads and updates Accept-Language header and cookie', async ({page, baseURL}) => {
     const acceptLanguages: string[] = [];
     await mockFrontendRoutes({page, baseURL});
@@ -73,13 +78,25 @@ test('restored session syncs account language and settings page updates it on se
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('tab', {name: 'Preferences', exact: true})).toBeVisible();
 
-    // Change language to Japanese in Preferences tab.
+    // Change language to Japanese in Preferences tab using the custom UkSelect dropdown.
     await page.getByRole('tab', {name: 'Preferences', exact: true}).click();
-    await page.locator('#settings-language').selectOption('ja');
+    await selectDropdownOption(page, '#settings-language', '日本語');
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
     await expect(page.getByRole('tab', {name: '環境設定', exact: true})).toBeVisible();
+    await expect(page.locator('#settings-language')).toContainText('日本語');
     await expect.poll(() => updates).toEqual(['ja']);
+
+    // Verify theme UkSelect supports keyboard navigation (ArrowDown + Enter).
+    const themeSelect = page.locator('#settings-theme');
+    await themeSelect.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(themeSelect).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(themeSelect).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
     // Signing out keeps the chosen language instead of jumping back.
     await page.getByRole('tab', {name: 'プロフィール', exact: true}).click();
@@ -156,16 +173,16 @@ test('failed language save surfaces retry control, survives failed replacement b
     await page.goto('/settings');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await page.getByRole('tab', {name: 'Preferences', exact: true}).click();
-    await page.locator('#settings-language').selectOption('ja');
+    await selectDropdownOption(page, '#settings-language', '日本語');
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
     const retryButton = page.getByRole('button', {name: '再試行', exact: true});
     await expect(retryButton).toBeVisible();
 
     // Selecting an unloaded bundle that fails to download keeps Japanese active and preserves the retry prompt.
-    await page.locator('#settings-language').selectOption('ko');
+    await selectDropdownOption(page, '#settings-language', '한국어');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
-    await expect(page.locator('#settings-language')).toHaveValue('ja');
+    await expect(page.locator('#settings-language')).toContainText('日本語');
     await expect(retryButton).toBeVisible();
 
     // Retrying persists Japanese and clears the alert.
@@ -176,7 +193,7 @@ test('failed language save surfaces retry control, survives failed replacement b
 
     // Fail another save, then accept a cross-tab storage switch to English; failure state must clear.
     failSaves = true;
-    await page.locator('#settings-language').selectOption('zh-CN');
+    await selectDropdownOption(page, '#settings-language', '简体中文');
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
     const zhRetryButton = page.getByRole('button', {name: '重试', exact: true});
     await expect(zhRetryButton).toBeVisible();
