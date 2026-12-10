@@ -87,35 +87,53 @@ function walk(dir) {
     return out
 }
 
+function stripComments(source) {
+    let out = ''
+    let i = 0
+    while (i < source.length) {
+        if (source.startsWith('<!--', i)) {
+            const end = source.indexOf('-->', i + 4)
+            const stop = end === -1 ? source.length : end + 3
+            for (let j = i; j < stop; j++) {
+                if (source[j] === '\n') out += '\n'
+            }
+            i = stop
+            continue
+        }
+        if (source.startsWith('/*', i)) {
+            const end = source.indexOf('*/', i + 2)
+            const stop = end === -1 ? source.length : end + 2
+            for (let j = i; j < stop; j++) {
+                if (source[j] === '\n') out += '\n'
+            }
+            i = stop
+            continue
+        }
+        if (source.startsWith('//', i) && (i === 0 || source[i - 1] !== ':')) {
+            const end = source.indexOf('\n', i + 2)
+            if (end === -1) break
+            out += '\n'
+            i = end + 1
+            continue
+        }
+        out += source[i]
+        i++
+    }
+    return out
+}
+
 const HAN_RE = /\p{Script=Han}/u
 for (const file of walk(SRC_ROOT)) {
     const rel = relative(WEB_ROOT, file)
     const allowed = ALLOWLIST.get(rel) ?? []
-    const lines = readFileSync(file, 'utf8').split(/\r?\n/)
-    let inBlockComment = false
+    const lines = stripComments(readFileSync(file, 'utf8')).split(/\r?\n/)
     for (let i = 0; i < lines.length; i++) {
-        let line = lines[i]
-        if (inBlockComment) {
-            const end = line.indexOf('*/')
-            if (end === -1) continue
-            line = line.slice(end + 2)
-            inBlockComment = false
-        }
-        line = line.replace(/\/\*.*?\*\//g, '').replace(/<!--.*?-->/g, '')
-        const blockStart = line.indexOf('/*')
-        if (blockStart !== -1) {
-            line = line.slice(0, blockStart)
-            inBlockComment = true
-        }
-        const trimmed = line.trim()
-        if (trimmed.startsWith('//')) continue
-        // Strip trailing inline line comment outside quotes (best-effort for simple comments)
-        const withoutTrailingComment = line.replace(/(?<!:)\/\/.*$/, '')
-        if (!HAN_RE.test(withoutTrailingComment)) continue
-        let scrubbed = withoutTrailingComment
+        const line = lines[i]
+        if (!HAN_RE.test(line)) continue
+        let scrubbed = line
         for (const item of allowed) scrubbed = scrubbed.replaceAll(item, '')
         if (HAN_RE.test(scrubbed)) {
-            errors.push(`${rel}:${i + 1}: untranslated Chinese text: ${trimmed}`)
+            errors.push(`${rel}:${i + 1}: untranslated Chinese text: ${line.trim()}`)
         }
     }
 }
@@ -134,6 +152,7 @@ assert.equal(detectLocale(['ja-JP']), 'ja')
 assert.equal(detectLocale(['ko-KR']), 'ko')
 assert.equal(detectLocale(['fr-FR', 'de-DE']), 'en')
 assert.equal(detectLocale(['fr-FR', 'ja']), 'ja')
+assert.equal(stripComments('a<!-- 注释\n换行 -->b\nc/* 块注释 */d // 行注释\nhttps://example.com'), 'a\nb\ncd \nhttps://example.com')
 
 if (errors.length > 0) {
     for (const err of errors) console.error(err)
