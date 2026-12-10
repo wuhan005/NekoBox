@@ -8,9 +8,12 @@
     </nav>
     <div class="footer-details uk-text-right">
       <p class="uk-margin-remove">Made with ❤️ by E99p1ant. {{ globalConfig?.icp }}</p>
-      <nav class="uk-link-text" :aria-label="t('footer.legalLabel')">
-        <RouterLink :to="{name: 'terms'}">{{ t('footer.terms') }}</RouterLink> |
+      <nav class="uk-link-text footer-meta-nav" :aria-label="t('footer.legalLabel')">
+        <RouterLink :to="{name: 'terms'}">{{ t('footer.terms') }}</RouterLink>
+        <span aria-hidden="true">|</span>
         <RouterLink :to="{name: 'privacy'}">{{ t('footer.privacy') }}</RouterLink>
+        <span aria-hidden="true">|</span>
+        <LanguageSwitch/>
       </nav>
     </div>
   </footer>
@@ -18,6 +21,7 @@
 
 <script setup lang="ts">
 import {useI18n} from "vue-i18n";
+import LanguageSwitch from "@/components/LanguageSwitch.vue";
 import {globalConfig} from "@/utils/config.ts";
 
 const {t} = useI18n()
@@ -32,5 +36,13 @@ footer {
 
 .footer-details {
   margin-inline-start: auto;
+}
+
+.footer-meta-nav {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
 }
 </style>

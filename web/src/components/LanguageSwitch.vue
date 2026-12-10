@@ -1,5 +1,5 @@
 <template>
-  <div ref="rootRef" class="language-switch">
+  <span ref="rootRef" class="language-switch">
     <a
         href="#"
         role="button"
@@ -10,12 +10,18 @@
         :aria-expanded="open"
         @click.prevent="toggle"
     >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-           stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="9"/>
         <path d="M3 12h18"/>
         <path d="M12 3a14.5 14.5 0 0 1 0 18"/>
         <path d="M12 3a14.5 14.5 0 0 0 0 18"/>
+      </svg>
+      <span>{{ activeLabel }}</span>
+      <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+           stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
+           class="language-chevron" :class="{ 'language-chevron-open': open }" aria-hidden="true">
+        <path d="M6 12l4-4 4 4"/>
       </svg>
     </a>
     <div v-if="open" class="uk-dropdown uk-open language-switch-menu" role="menu">
@@ -37,7 +43,7 @@
         </li>
       </ul>
     </div>
-  </div>
+  </span>
 </template>
 
 <script setup lang="ts">
@@ -98,23 +104,31 @@ onUnmounted(() => {
 .language-switch-trigger {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-height: 80px;
-  padding: 0 15px;
-  color: #999;
+  gap: 4px;
+  color: inherit;
   text-decoration: none;
+  vertical-align: baseline;
 }
 
 .language-switch-trigger:hover {
-  color: #666;
+  text-decoration: underline;
+}
+
+.language-chevron {
+  transition: transform 0.15s ease;
+}
+
+.language-chevron-open {
+  transform: rotate(180deg);
 }
 
 .language-switch-menu {
   position: absolute;
-  top: calc(100% - 12px);
+  bottom: calc(100% + 6px);
   right: 0;
   min-width: 140px;
   padding: 10px 14px;
+  text-align: left;
   z-index: 1020;
 }
 
@@ -124,15 +138,14 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   white-space: nowrap;
+  text-decoration: none;
+}
+
+.language-switch-menu a:hover {
+  text-decoration: none;
 }
 
 .language-check {
   font-size: 0.85em;
-}
-
-@media (max-width: 767px) {
-  .language-switch-trigger {
-    padding: 0 6px;
-  }
 }
 </style>

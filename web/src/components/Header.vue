@@ -23,9 +23,6 @@
                  @click.prevent="router.push({name: 'settings'})">{{ t('nav.settings') }}</a></li>
         </ul>
         <ul class="uk-navbar-nav">
-          <li><LanguageSwitch/></li>
-        </ul>
-        <ul class="uk-navbar-nav">
           <li><ThemeToggle/></li>
         </ul>
       </div>
@@ -40,9 +37,6 @@
                  @click.prevent="router.push({name: 'sign-in'})">{{ t('nav.signIn') }}</a></li>
         </ul>
         <ul class="uk-navbar-nav">
-          <li><LanguageSwitch/></li>
-        </ul>
-        <ul class="uk-navbar-nav">
           <li><ThemeToggle/></li>
         </ul>
       </div>
@@ -54,7 +48,6 @@
 import {useI18n} from "vue-i18n";
 import {useRouter} from "vue-router";
 import {useAuthStore} from "@/store";
-import LanguageSwitch from "@/components/LanguageSwitch.vue";
 import ThemeToggle from "@/components/ThemeToggle.vue";
 
 const {t} = useI18n()
