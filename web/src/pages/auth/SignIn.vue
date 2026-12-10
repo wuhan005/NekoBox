@@ -1,26 +1,27 @@
 <template>
   <Form @submit="handleSignIn">
     <fieldset class="uk-fieldset">
-      <legend class="uk-legend">用户登录</legend>
+      <legend class="uk-legend">{{ t('auth.signInTitle') }}</legend>
 
       <div class="uk-margin">
-        <label class="uk-form-label" for="name">电子邮箱</label>
+        <label class="uk-form-label" for="name">{{ t('fields.email') }}</label>
         <Field v-model="signInForm.email" name="email" class="uk-input" type="text" rules="required|email"
-               label="电子邮箱"/>
+               :label="t('fields.email')"/>
         <ErrorMessage class="field-error-message" name="email"/>
       </div>
       <div class="uk-margin">
-        <label class="uk-form-label" for="password">密码</label>
+        <label class="uk-form-label" for="password">{{ t('fields.password') }}</label>
         <Field v-model="signInForm.password" type="password" name="password" class="uk-input" rules="required"
-               label="密码"/>
+               :label="t('fields.password')"/>
         <ErrorMessage class="field-error-message" name="password"/>
       </div>
 
       <div class="uk-margin">
         <button type="submit" class="uk-button uk-button-primary" :disabled="isLoading || !captchaReady">
-          {{ isLoading ? '登录中...' : (captchaReady ? '登录' : '加载中...') }}
+          {{ isLoading ? t('auth.signingIn') : (captchaReady ? t('auth.signInButton') : t('common.loading')) }}
         </button>
-        <button type="button" class="uk-button uk-button-default" @click="handleForgotPassword">忘记密码
+        <button type="button" class="uk-button uk-button-default" @click="handleForgotPassword">
+          {{ t('auth.forgotPasswordButton') }}
         </button>
       </div>
     </fieldset>
@@ -31,14 +32,17 @@
 
 <script setup lang="ts">
 import {computed, ref} from 'vue'
+import {useI18n} from 'vue-i18n'
 import {Form, Field, ErrorMessage} from 'vee-validate';
 import {api} from "@/api/client.ts";
 import type {SignIn} from "@/api/api.ts";
 import {useRoute, useRouter} from "vue-router";
+import {applySavedLocale} from "@/utils/locale.ts";
 import {ToastError, ToastSuccess} from "@/utils/notify.ts";
 import {useAuthStore} from "@/store";
 import Captcha from "@/components/Captcha.vue";
 
+const {t} = useI18n()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
@@ -56,7 +60,7 @@ const signInForm = ref<SignIn>({
 const handleSignIn = async () => {
   if (isLoading.value || !captchaReady.value) return
   if (!captchaRef.value) {
-    ToastError('验证码加载失败，请刷新页面重试')
+    ToastError(t('captcha.loadFailedRefresh'))
     return
   }
 
@@ -65,15 +69,16 @@ const handleSignIn = async () => {
     try {
       signInForm.value.captcha = await captchaRef.value.acquire('sign_in')
     } catch {
-      ToastError('验证码校验未完成，请重试')
+      ToastError(t('captcha.incomplete'))
       return
     }
     if (!signInForm.value.captcha.trim()) {
-      ToastError('验证码获取失败，请稍后再试（可能是提交过于频繁）')
+      ToastError(t('captcha.acquireFailed'))
       return
     }
     const {data: res} = await api.auth.signIn(signInForm.value)
-    ToastSuccess('登录成功，欢迎回来~')
+    await applySavedLocale(res.profile.language)
+    ToastSuccess(t('auth.signInSuccess'))
     authStore.signIn(res.profile, res.sessionID)
     const target = typeof route.query.to === 'string' ? route.query.to : ''
     try {

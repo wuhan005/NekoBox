@@ -21,7 +21,6 @@ import (
 	"github.com/flamego/cache"
 	"github.com/samber/lo"
 	"github.com/sirupsen/logrus"
-	"github.com/wuhan005/govalid"
 	"gorm.io/gorm"
 
 	"github.com/wuhan005/NekoBox/internal/captcha"
@@ -44,7 +43,7 @@ func (*UserHandler) Domainer(ctx context.Context) error {
 	pageUser, err := db.Users.GetByDomain(ctx.Request().Context(), domain)
 	if err != nil {
 		if errors.Is(err, db.ErrUserNotExists) {
-			return ctx.Error(http.StatusNotFound, "提问箱不存在")
+			return ctx.Error(http.StatusNotFound, "user::box_not_found")
 		}
 
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to get user by domain")
@@ -59,7 +58,7 @@ func (*UserHandler) OwnerRequired(ctx context.Context, pageUser *db.User) error 
 	if ctx.IsSignedIn && pageUser.ID == ctx.User.ID {
 		return nil
 	}
-	return ctx.Error(http.StatusForbidden, "无权访问")
+	return ctx.Error(http.StatusForbidden, "common::forbidden")
 }
 
 // Profile
@@ -171,18 +170,18 @@ func (*UserHandler) ListQuestions(ctx context.Context, pageUser *db.User) error 
 // @Router /users/{domain}/questions [post]
 func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v captcha.Verifier, c cache.Cache, tx dbutil.Transactor, f form.PostQuestion) error {
 	if !ctx.IsSignedIn && pageUser.HarassmentSetting == db.HarassmentSettingTypeRegisterOnly {
-		return ctx.Error(http.StatusBadRequest, "提问箱的主人设置了仅注册用户才能提问，请先登录。")
+		return ctx.Error(http.StatusBadRequest, "user::register_only")
 	}
 
 	receiveReplyEmail := f.ReceiveReplyEmail
 	if receiveReplyEmail != "" {
 		// Check the email address is valid.
-		if errs, ok := govalid.Check(struct {
-			Email string `valid:"required;email" label:"邮箱地址"`
+		if msg, ok := form.Validate(ctx.Locale(), struct {
+			Email string `valid:"required;email"`
 		}{
 			Email: receiveReplyEmail,
 		}); !ok {
-			return ctx.Error(http.StatusBadRequest, "%s", errs[0].Error())
+			return ctx.ErrorMessage(http.StatusBadRequest, msg)
 		}
 	}
 
@@ -197,7 +196,7 @@ func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v cap
 		blockWords := strings.Split(pageUser.BlockWords, ",")
 		for _, word := range blockWords {
 			if strings.Contains(content, word) {
-				return ctx.Error(http.StatusBadRequest, "提问内容中包含了提问箱主人设置的屏蔽词，发送失败")
+				return ctx.Error(http.StatusBadRequest, "user::blocked_word")
 			}
 		}
 	}
@@ -207,8 +206,7 @@ func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v cap
 	if err != nil {
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to censor text")
 	} else if !censorResponse.Pass {
-		errorMessage := censorResponse.ErrorMessage()
-		return ctx.Error(http.StatusBadRequest, "%s", errorMessage)
+		return ctx.ErrorMessage(http.StatusBadRequest, censorResponse.ErrorMessage(ctx.Locale()))
 	}
 
 	// ⚠️ Here is the aliyun CDN origin IP header.
@@ -237,12 +235,17 @@ func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v cap
 		})
 		if err != nil {
 			if errors.Is(err, ErrUploadImageSizeTooLarge) {
-				return ctx.Error(http.StatusBadRequest, "图片文件大小不能大于 5Mb")
+				return ctx.Error(http.StatusBadRequest, "user::image_too_large")
 			} else {
 				logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload image")
-				return ctx.Error(http.StatusInternalServerError, "上传图片失败，请重试")
+				return ctx.Error(http.StatusInternalServerError, "user::image_upload_failed")
 			}
 		}
+	}
+
+	var receiveReplyLanguage string
+	if receiveReplyEmail != "" {
+		receiveReplyLanguage = ctx.Locale().Lang()
 	}
 
 	var question *db.Question
@@ -250,12 +253,13 @@ func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v cap
 		questionsStore := db.NewQuestionsStore(tx)
 
 		question, err = questionsStore.Create(ctx.Request().Context(), db.CreateQuestionOptions{
-			FromIP:            fromIP,
-			UserID:            pageUser.ID,
-			Content:           content,
-			ReceiveReplyEmail: receiveReplyEmail,
-			AskerUserID:       askerUserID,
-			IsPrivate:         f.IsPrivate,
+			FromIP:               fromIP,
+			UserID:               pageUser.ID,
+			Content:              content,
+			ReceiveReplyEmail:    receiveReplyEmail,
+			ReceiveReplyLanguage: receiveReplyLanguage,
+			AskerUserID:          askerUserID,
+			IsPrivate:            f.IsPrivate,
 		})
 		if err != nil {
 			return errors.Wrap(err, "create question")
@@ -288,7 +292,7 @@ func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v cap
 		h.notifications.Add(1)
 		go func() {
 			defer h.notifications.Done()
-			if err := mail.SendNewQuestionMail(pageUser.Email, pageUser.Domain, question.ID, question.Content); err != nil {
+			if err := mail.SendNewQuestionMail(pageUser.Email, pageUser.Language, pageUser.Domain, question.ID, question.Content); err != nil {
 				logrus.WithContext(requestCtx).WithError(err).Error("Failed to send new question mail to user")
 			}
 		}()
@@ -296,7 +300,7 @@ func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v cap
 
 	questionPrivateURL := fmt.Sprintf("/@%s/%d?t=%s", pageUser.Domain, question.ID, question.Token)
 	questionPrivateAbsURL := fmt.Sprintf("%s%s", strings.TrimRight(conf.App.ExternalURL, "/"), questionPrivateURL)
-	return ctx.Success("发送问题成功！以下是提问私密链接，使用该链接可以随时查看你的提问，请注意保存。" + fmt.Sprintf(`<a href="%s" target="_blank">%[1]s</a>`, questionPrivateAbsURL))
+	return ctx.SuccessMessage("user::post_question_success", fmt.Sprintf(`<a href="%s" target="_blank">%[1]s</a>`, questionPrivateAbsURL))
 }
 
 type uploadImageFileOptions struct {
@@ -304,7 +308,7 @@ type uploadImageFileOptions struct {
 	UploaderUserID uint
 }
 
-var ErrUploadImageSizeTooLarge = errors.New("图片文件大小不能大于 5Mb")
+var ErrUploadImageSizeTooLarge = errors.New("image file size exceeds 5 MiB")
 
 func uploadImageFile(ctx context.Context, options uploadImageFileOptions) (*db.UploadImage, error) {
 	image := options.Image
@@ -390,7 +394,7 @@ func (*UserHandler) GetQuestion(ctx context.Context, pageUser *db.User) error {
 	question, err := db.Questions.GetByID(ctx.Request().Context(), questionID)
 	if err != nil {
 		if errors.Is(err, db.ErrQuestionNotExist) {
-			return ctx.Error(http.StatusNotFound, "提问不存在")
+			return ctx.Error(http.StatusNotFound, "user::question_not_found")
 		}
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to get question by ID")
 		return ctx.ServerError()
@@ -398,13 +402,13 @@ func (*UserHandler) GetQuestion(ctx context.Context, pageUser *db.User) error {
 
 	// Check the question is belongs to the correct page user.
 	if question.UserID != pageUser.ID {
-		return ctx.Error(http.StatusNotFound, "提问不存在")
+		return ctx.Error(http.StatusNotFound, "user::question_not_found")
 	}
 
 	// For unanswered/private questions, only owner, asker, or token holder can view details.
 	canAccessSensitive := ctx.IsSignedIn && (ctx.User.ID == question.UserID || ctx.User.ID == question.AskerUserID)
 	if (question.Answer == "" || question.IsPrivate) && !canAccessSensitive && (question.Token != "" && question.Token != questionToken) {
-		return ctx.Error(http.StatusNotFound, "提问不存在")
+		return ctx.Error(http.StatusNotFound, "user::question_not_found")
 	}
 
 	questionUploadImages, err := db.UploadImages.GetByTypeQuestionID(ctx.Request().Context(), db.UploadImageQuestionTypeAsk, questionID)

@@ -58,3 +58,8 @@ type ThemeSettings struct {
 	// Theme is absent if the user has never chosen one.
 	Theme db.ThemeType `json:"theme,omitempty" swaggertype:"string" enums:"auto,light,dark"`
 } // @name ThemeSettings
+
+type LanguageSettings struct {
+	// Language is absent if the user has never chosen one.
+	Language string `json:"language,omitempty" enums:"zh-CN,en,ja,ko"`
+} // @name LanguageSettings

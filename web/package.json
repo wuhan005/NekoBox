@@ -8,7 +8,8 @@
     "dev:e2e": "vite --mode e2e",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
-    "swagger": "node scripts/swagger.js"
+    "swagger": "node scripts/swagger.js",
+    "i18n:check": "node --experimental-transform-types scripts/check-i18n.mjs"
   },
   "dependencies": {
     "@e99p1ant/neko-pixel-umd": "0.1.2",
@@ -28,6 +29,7 @@
     "uikit": "^3.23.12",
     "vee-validate": "^4.15.1",
     "vue": "^3.5.18",
+    "vue-i18n": "^11.4.28",
     "vue-loading-skeleton": "2.0.0-beta.1",
     "vue-router": "^4.5.1",
     "vue3-toastify": "^0.2.8"

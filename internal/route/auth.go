@@ -36,11 +36,11 @@ func verifyCaptchaToken(ctx context.Context, v captcha.Verifier, c cache.Cache, 
 		return
 	}
 	if errors.Is(err, captcha.ErrVerifyFailed) {
-		_ = ctx.Error(http.StatusBadRequest, "验证码校验失败，请重试")
+		_ = ctx.Error(http.StatusBadRequest, "captcha::verify_failed")
 		return
 	}
 	logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to verify captcha")
-	_ = ctx.Error(http.StatusInternalServerError, "验证码请求失败，请稍后再试")
+	_ = ctx.Error(http.StatusInternalServerError, "captcha::request_failed")
 }
 
 // SignUp
@@ -79,12 +79,14 @@ func (*AuthHandler) SignUp(ctx context.Context, v captcha.Verifier, c cache.Cach
 		Avatar:     avatar,
 		Domain:     f.Domain,
 		Background: background,
-		Intro:      "问你想问的",
+		Intro:      ctx.Tr("user::default_intro"),
+		Language:   ctx.Locale().Lang(),
 	}); err != nil {
 		switch {
-		case errors.Is(err, db.ErrDuplicateEmail),
-			errors.Is(err, db.ErrDuplicateDomain):
-			return ctx.Error(http.StatusBadRequest, "%s", errors.Cause(err).Error())
+		case errors.Is(err, db.ErrDuplicateEmail):
+			return ctx.Error(http.StatusBadRequest, "auth::duplicate_email")
+		case errors.Is(err, db.ErrDuplicateDomain):
+			return ctx.Error(http.StatusBadRequest, "auth::duplicate_domain")
 
 		default:
 			logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to create new user")
@@ -92,7 +94,7 @@ func (*AuthHandler) SignUp(ctx context.Context, v captcha.Verifier, c cache.Cach
 		}
 	}
 
-	return ctx.Success("注册成功，欢迎来到 NekoBox！")
+	return ctx.SuccessMessage("auth::sign_up_success")
 }
 
 // SignIn
@@ -116,7 +118,7 @@ func (*AuthHandler) SignIn(ctx context.Context, sess session.Session, v captcha.
 	user, err := db.Users.Authenticate(ctx.Request().Context(), f.Email, f.Password)
 	if err != nil {
 		if errors.Is(err, db.ErrBadCredential) {
-			return ctx.Error(http.StatusBadRequest, "电子邮箱或密码错误")
+			return ctx.Error(http.StatusBadRequest, "auth::wrong_email_or_password")
 		}
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to authenticate user")
 		return ctx.ServerError()
@@ -126,9 +128,10 @@ func (*AuthHandler) SignIn(ctx context.Context, sess session.Session, v captcha.
 
 	return ctx.Success(response.SignIn{
 		Profile: &response.SignInUserProfile{
-			UID:    user.UID,
-			Name:   user.Name,
-			Domain: user.Domain,
+			UID:      user.UID,
+			Name:     user.Name,
+			Domain:   user.Domain,
+			Language: user.Language,
 		},
 		SessionID: sess.ID(),
 	})
@@ -145,7 +148,7 @@ func (*AuthHandler) SignIn(ctx context.Context, sess session.Session, v captcha.
 // @Router /auth/sign-out [post]
 func (*AuthHandler) SignOut(ctx context.Context, sess session.Session) error {
 	sess.Flush()
-	return ctx.Success("已退出登录")
+	return ctx.SuccessMessage("auth::sign_out_success")
 }
 
 // ForgotPassword
@@ -167,7 +170,7 @@ func (*AuthHandler) ForgotPassword(ctx context.Context, v captcha.Verifier, cach
 		return nil
 	}
 
-	const message = "若该邮箱已注册，我们已向其发送了重置密码邮件，请前往查收。"
+	message := ctx.Tr("auth::forgot_password_sent")
 	requestCtx := ctx.Request().Context()
 
 	user, err := db.Users.GetByEmail(requestCtx, strings.TrimSpace(f.Email))
@@ -194,7 +197,11 @@ func (*AuthHandler) ForgotPassword(ctx context.Context, v captcha.Verifier, cach
 		return ctx.Success(message)
 	}
 
-	if err := mail.SendPasswordRecoveryMail(user.Email, code); err != nil {
+	mailLang := user.Language
+	if mailLang == "" {
+		mailLang = ctx.Locale().Lang()
+	}
+	if err := mail.SendPasswordRecoveryMail(user.Email, mailLang, code); err != nil {
 		logrus.WithContext(requestCtx).WithError(err).Error("Failed to send password recovery email")
 		return ctx.Success(message)
 	}
@@ -263,7 +270,7 @@ func (*AuthHandler) RecoverPassword(ctx context.Context, cache cache.Cache, f fo
 		return ctx.ServerError()
 	}
 
-	return ctx.Success("密码重置成功，请使用新密码登录。")
+	return ctx.SuccessMessage("auth::recover_password_success")
 }
 
 func checkRecoverPasswordCode(ctx context.Context, code string, cache cache.Cache) (*db.User, bool) {
@@ -271,7 +278,7 @@ func checkRecoverPasswordCode(ctx context.Context, code string, cache cache.Cach
 	userIDItf, err := cache.Get(ctx.Request().Context(), recoveryCodeCacheKey)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			_ = ctx.Error(http.StatusBadRequest, "邮件已过期，请重新发送")
+			_ = ctx.Error(http.StatusBadRequest, "auth::recover_code_expired")
 		} else {
 			logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to read password recovery code cache")
 			_ = ctx.ServerError()
@@ -288,7 +295,7 @@ func checkRecoverPasswordCode(ctx context.Context, code string, cache cache.Cach
 
 	user, err := db.Users.GetByID(ctx.Request().Context(), userID)
 	if err != nil {
-		_ = ctx.Error(http.StatusNotFound, "用户不存在")
+		_ = ctx.Error(http.StatusNotFound, "auth::user_not_found")
 		return nil, false
 	}
 

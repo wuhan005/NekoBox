@@ -26,6 +26,7 @@ import (
 	"github.com/wuhan005/NekoBox/internal/conf"
 	"github.com/wuhan005/NekoBox/internal/context"
 	"github.com/wuhan005/NekoBox/internal/form"
+	"github.com/wuhan005/NekoBox/internal/i18n"
 	"github.com/wuhan005/NekoBox/internal/route/service"
 	"github.com/wuhan005/NekoBox/internal/tracing"
 )
@@ -102,6 +103,7 @@ func New(db *gorm.DB, notifications *sync.WaitGroup) (*flamego.Flame, error) {
 			AllowDomain: conf.App.CorsAllowDomains,
 			Methods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodOptions},
 		}),
+		i18n.Middleware(),
 		sessioner,
 		cache.Cacher(cache.Options{
 			Initer: tracing.CacheIniter(cacheRedis.Initer(), semconv.DBSystemRedis),
@@ -173,6 +175,7 @@ func New(db *gorm.DB, notifications *sync.WaitGroup) (*flamego.Flame, error) {
 				f.Combo("/box").Get(mineHandler.BoxSettings).Put(form.BindMultipart(form.UpdateBoxSettings{}), mineHandler.UpdateBoxSettings)
 				f.Combo("/harassment").Get(mineHandler.HarassmentSettings).Put(form.Bind(form.UpdateHarassmentSettings{}), mineHandler.UpdateHarassmentSettings)
 				f.Combo("/theme").Get(mineHandler.ThemeSettings).Put(form.Bind(form.UpdateThemeSettings{}), mineHandler.UpdateThemeSettings)
+				f.Combo("/language").Get(mineHandler.LanguageSettings).Put(form.Bind(form.UpdateLanguageSettings{}), mineHandler.UpdateLanguageSettings)
 				f.Post("/export-data", mineHandler.ExportData)
 				f.Post("/deactivate", mineHandler.Deactivate)
 			})
@@ -186,7 +189,7 @@ func New(db *gorm.DB, notifications *sync.WaitGroup) (*flamego.Flame, error) {
 
 	f.Any("/service/{**}", service.Proxy)
 	f.NotFound(func(ctx context.Context) error {
-		return ctx.Error(http.StatusNotFound, "资源不存在")
+		return ctx.Error(http.StatusNotFound, "common::not_found")
 	})
 
 	return f, nil

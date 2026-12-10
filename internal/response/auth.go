@@ -7,9 +7,10 @@ type SignIn struct {
 } // @name SignInResp
 
 type SignInUserProfile struct {
-	UID    string `json:"uid"`
-	Name   string `json:"name"`
-	Domain string `json:"domain"`
+	UID      string `json:"uid"`
+	Name     string `json:"name"`
+	Domain   string `json:"domain"`
+	Language string `json:"language,omitempty" enums:"zh-CN,en,ja,ko"`
 } // @name SignInUserProfile
 
 type RecoverPassword struct {

@@ -5,114 +5,152 @@
       @change="handleChangeTab"
   >
     <template #profile>
-      <p v-if="profileLoading" role="status">正在加载个人信息...</p>
+      <p v-if="profileLoading" role="status">{{ t('settings.profile.loading') }}</p>
       <div v-else-if="!profileLoaded" role="alert">
-        个人信息加载失败。
-        <button type="button" class="uk-button uk-button-default" @click="fetchProfile">重新加载</button>
+        {{ t('settings.profile.loadFailed') }}
+        <button type="button" class="uk-button uk-button-default" @click="fetchProfile">{{ t('common.reload') }}</button>
       </div>
       <Form v-else @submit="updateProfile">
         <div class="uk-margin">
-          <label class="uk-form-label" for="email">电子邮箱</label>
+          <label class="uk-form-label" for="email">{{ t('fields.email') }}</label>
           <input v-model="profile.email" id="email" class="uk-input" type="text" disabled/>
         </div>
         <div class="uk-margin">
-          <label class="uk-form-label" for="name">昵称</label>
+          <label class="uk-form-label" for="name">{{ t('fields.name') }}</label>
           <Field v-model="updateProfileForm.name" id="name" name="name" class="uk-input" type="text" rules="required"
-                 label="昵称" :disabled="profileSaving"/>
+                 :label="t('fields.name')" :disabled="profileSaving"/>
           <ErrorMessage class="field-error-message" name="name"/>
         </div>
         <div class="uk-margin">
-          <label class="uk-form-label" for="oldPassword">旧密码</label>
+          <label class="uk-form-label" for="oldPassword">{{ t('fields.oldPassword') }}</label>
           <Field v-model="updateProfileForm.oldPassword" class="uk-input" id="oldPassword" name="oldPassword"
                  type="password" :disabled="profileSaving"
-                 placeholder="修改密码使用，留空则不修改"/>
+                 :placeholder="t('settings.profile.passwordPlaceholder')"/>
           <ErrorMessage class="field-error-message" name="oldPassword"/>
         </div>
         <div class="uk-margin">
-          <label class="uk-form-label" for="newPassword">新密码</label>
+          <label class="uk-form-label" for="newPassword">{{ t('fields.newPassword') }}</label>
           <Field v-model="updateProfileForm.newPassword" class="uk-input" id="newPassword" name="newPassword"
                  type="password" :disabled="profileSaving"
-                 placeholder="修改密码使用，留空则不修改"/>
+                 :placeholder="t('settings.profile.passwordPlaceholder')"/>
           <ErrorMessage class="field-error-message" name="newPassword"/>
         </div>
 
         <div class="uk-margin">
-          <button type="submit" class="uk-button uk-button-primary" :disabled="profileSaving">修改信息</button>
-          <button type="button" class="uk-button uk-button-danger" @click="handleSignOut">退出登录</button>
+          <button type="submit" class="uk-button uk-button-primary" :disabled="profileSaving">{{ t('settings.profile.saveButton') }}</button>
+          <button type="button" class="uk-button uk-button-danger" @click="handleSignOut">{{ t('settings.profile.signOutButton') }}</button>
         </div>
       </Form>
     </template>
 
     <template #box>
-      <p v-if="boxSettingsFetching" role="status">正在加载提问箱设置...</p>
+      <p v-if="boxSettingsFetching" role="status">{{ t('settings.box.loading') }}</p>
       <div v-else-if="!boxSettingsLoaded" role="alert">
-        提问箱设置加载失败。
-        <button type="button" class="uk-button uk-button-default" @click="fetchBoxSettings">重新加载</button>
+        {{ t('settings.box.loadFailed') }}
+        <button type="button" class="uk-button uk-button-default" @click="fetchBoxSettings">{{ t('common.reload') }}</button>
       </div>
       <Form v-else @submit="updateBoxSettings">
         <div class="uk-margin">
-          <label class="uk-form-label" for="intro">提问箱介绍</label>
+          <label class="uk-form-label" for="intro">{{ t('settings.box.introLabel') }}</label>
           <input v-model="updateMineBoxSettingsForm.intro" id="intro" name="intro" class="uk-input" type="text" :disabled="boxSettingsLoading">
         </div>
         <div class="uk-margin">
-          <label class="uk-form-label" for="form-stacked-text">新提问通知方式</label>
+          <label class="uk-form-label" for="form-stacked-text">{{ t('settings.box.notifyLabel') }}</label>
           <br/>
           <label class="uk-text-small">
             <input v-model="notifyTypeEmail" name="notifyType" type="checkbox"
-                   class="uk-checkbox" :disabled="boxSettingsLoading"/> 邮件
+                   class="uk-checkbox" :disabled="boxSettingsLoading"/> {{ t('settings.box.notifyEmail') }}
           </label>
         </div>
         <div class="uk-margin">
-          <label class="uk-form-label" for="form-stacked-text">提问箱头像</label>
+          <label class="uk-form-label" for="form-stacked-text">{{ t('settings.box.avatarLabel') }}</label>
           <br/>
           <div uk-form-custom="target: true">
             <input ref="avatarImageUploader" name="avatar" type="file" accept="image/*"
                    @change="handleSelectAvatarImage" :disabled="boxSettingsLoading">
-            <input class="uk-input uk-form-width-large" type="text" placeholder="点击选择个人提问箱头像" disabled>
+            <input class="uk-input uk-form-width-large" type="text" :placeholder="t('settings.box.avatarPlaceholder')" disabled>
           </div>
         </div>
         <div class="uk-margin">
-          <label class="uk-form-label" for="form-stacked-text">提问箱背景</label>
+          <label class="uk-form-label" for="form-stacked-text">{{ t('settings.box.backgroundLabel') }}</label>
           <br/>
           <div uk-form-custom="target: true">
             <input ref="backgroundImageUploader" name="avatar" type="file" accept="image/*"
                    @change="handleSelectBackgroundImage" :disabled="boxSettingsLoading">
-            <input class="uk-input uk-form-width-large" type="text" placeholder="点击选择提问箱背景" disabled>
+            <input class="uk-input uk-form-width-large" type="text" :placeholder="t('settings.box.backgroundPlaceholder')" disabled>
           </div>
         </div>
         <div class="uk-margin">
           <button type="submit" class="uk-button uk-button-primary" :disabled="boxSettingsLoading">
-            {{ boxSettingsLoading ? '保存中...' : '保存配置' }}
+            {{ boxSettingsLoading ? t('common.saving') : t('settings.box.saveButton') }}
           </button>
         </div>
       </Form>
     </template>
 
     <template #harassment>
-      <p v-if="harassmentSettingsLoading" role="status">正在加载防骚扰设置...</p>
+      <p v-if="harassmentSettingsLoading" role="status">{{ t('settings.harassment.loading') }}</p>
       <div v-else-if="!harassmentSettingsLoaded" role="alert">
-        防骚扰设置加载失败。
-        <button type="button" class="uk-button uk-button-default" @click="fetchHarassmentSettings">重新加载</button>
+        {{ t('settings.harassment.loadFailed') }}
+        <button type="button" class="uk-button uk-button-default" @click="fetchHarassmentSettings">{{ t('common.reload') }}</button>
       </div>
       <div v-else class="uk-margin">
         <Form @submit="updateHarassmentSettings">
           <div class="uk-margin">
-            <label class="uk-form-label" for="form-stacked-text">提问限制</label>
+            <label class="uk-form-label" for="form-stacked-text">{{ t('settings.harassment.limitLabel') }}</label>
             <br/>
             <label class="uk-text-small">
               <input v-model="harassmentSettingTypeRegisterOnly" name="notifyType" type="checkbox"
-                     class="uk-checkbox" :disabled="harassmentSettingsSaving"/> 仅允许注册用户向我提问
+                     class="uk-checkbox" :disabled="harassmentSettingsSaving"/> {{ t('settings.harassment.registerOnly') }}
             </label>
           </div>
           <div class="uk-margin">
-            <label class="uk-form-label">屏蔽词设置（使用半角逗号 <code>,</code> 分隔，最多支持 10 个屏蔽词，每个屏蔽词最大长度为
-              10）</label>
+            <label class="uk-form-label">{{ t('settings.harassment.blockWordsPrefix') }}<code>,</code>{{ t('settings.harassment.blockWordsSuffix') }}</label>
             <input v-model="updateMineHarassmentSettingForm.blockWords" name="blockWords" class="uk-input" type="text" :disabled="harassmentSettingsSaving"/>
           </div>
           <div class="uk-margin">
-            <button type="submit" class="uk-button uk-button-primary" :disabled="harassmentSettingsSaving">更新防骚扰设置</button>
+            <button type="submit" class="uk-button uk-button-primary" :disabled="harassmentSettingsSaving">{{ t('settings.harassment.saveButton') }}</button>
           </div>
         </Form>
+      </div>
+    </template>
+
+    <template #preferences>
+      <div class="uk-margin">
+        <label class="uk-form-label" for="settings-language">{{ t('settings.preferences.languageLabel') }}</label>
+        <div class="uk-form-controls uk-margin-small-top">
+          <select
+              id="settings-language"
+              name="language"
+              class="uk-select uk-form-width-medium"
+              :value="currentLanguage"
+              :disabled="languageSaving"
+              @change="handleLanguageChange"
+          >
+            <option v-for="option in LOCALE_OPTIONS" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </div>
+        <p class="uk-text-meta uk-margin-small-top">{{ t('settings.preferences.languageHint') }}</p>
+      </div>
+
+      <div class="uk-margin">
+        <label class="uk-form-label" for="settings-theme">{{ t('settings.preferences.themeLabel') }}</label>
+        <div class="uk-form-controls uk-margin-small-top">
+          <select
+              id="settings-theme"
+              name="theme"
+              class="uk-select uk-form-width-medium"
+              :value="currentThemePreference"
+              @change="handleThemeChange"
+          >
+            <option v-for="option in THEME_PREFERENCES" :key="option" :value="option">
+              {{ t(`theme.${option}`) }}
+            </option>
+          </select>
+        </div>
+        <p class="uk-text-meta uk-margin-small-top">{{ t('settings.preferences.themeHint') }}</p>
       </div>
     </template>
 
@@ -120,20 +158,18 @@
 
       <dl class="uk-description-list uk-description-list-divider">
         <dt>
-          <h2 class="uk-legend">数据导出</h2>
-          <span
-              class="uk-text-muted">您可以导出您在 NekoBox 中的所有个人数据，包括你的基本信息、收到的问题以及回答。
-            </span>
+          <h2 class="uk-legend">{{ t('settings.account.exportTitle') }}</h2>
+          <span class="uk-text-muted">{{ t('settings.account.exportDesc') }}</span>
           <br><br>
           <button class="uk-button uk-button-default" @click="handleExportData" :disabled="exportDataLoading">
-            {{ exportDataLoading ? '导出中...' : '导出我的数据' }}
+            {{ exportDataLoading ? t('settings.account.exporting') : t('settings.account.exportButton') }}
           </button>
         </dt>
         <dt>
-          <h2 class="uk-legend">账号停用</h2>
-          <span class="uk-text-muted">您随时可以选择停用您的账号。停用后，您的账号将无法登录，您的提问箱页面以及提问将无法访问，其他人也无法再给您发送新的提问。<b>该操作无法撤销！请谨慎操作！</b></span>
+          <h2 class="uk-legend">{{ t('settings.account.deactivateTitle') }}</h2>
+          <span class="uk-text-muted">{{ t('settings.account.deactivateDesc') }}<b>{{ t('settings.account.deactivateWarning') }}</b></span>
           <br><br>
-          <button class="uk-button uk-button-danger" @click="handleDeactivateAccount">停用我的账号</button>
+          <button class="uk-button uk-button-danger" @click="handleDeactivateAccount">{{ t('settings.account.deactivateButton') }}</button>
         </dt>
       </dl>
     </template>
@@ -141,7 +177,8 @@
 </template>
 
 <script setup lang="ts">
-import {ref, onMounted, onUnmounted} from "vue";
+import {computed, ref, onMounted, onUnmounted} from "vue";
+import {useI18n} from "vue-i18n";
 import UkTabs from "@/components/UkTabs.vue";
 import {api} from "@/api/client.ts";
 import type {
@@ -152,25 +189,51 @@ import type {
   UpdateProfile,
 } from "@/api/api.ts";
 import {Form, Field, ErrorMessage} from 'vee-validate';
+import {type AppLocale, LOCALE_OPTIONS, parseLocale} from "@/i18n";
+import {setLocalePreference} from "@/utils/locale.ts";
 import {ToastSuccess} from "@/utils/notify.ts";
-import {useAuthStore} from "@/store";
+import {normalizeThemePreference, setThemePreference, THEME_PREFERENCES, type ThemePreference} from "@/utils/theme.ts";
+import {useAppStore, useAuthStore} from "@/store";
 import {useRouter} from "vue-router";
 import {saveAs} from 'file-saver';
 
+const {locale, t} = useI18n()
 const router = useRouter()
+const appStore = useAppStore()
 const authStore = useAuthStore();
 let isUnmounted = false
 onUnmounted(() => { isUnmounted = true })
 
-const TABS = [
-  {name: 'profile', label: '个人信息'},
-  {name: 'box', label: '提问箱设置'},
-  {name: 'harassment', label: '防骚扰设置'},
-  {name: 'account', label: '账号设置'},
-]
+const TABS = computed(() => [
+  {name: 'profile', label: t('settings.tabs.profile')},
+  {name: 'box', label: t('settings.tabs.box')},
+  {name: 'harassment', label: t('settings.tabs.harassment')},
+  {name: 'preferences', label: t('settings.tabs.preferences')},
+  {name: 'account', label: t('settings.tabs.account')},
+])
 const currentTab = ref<string>('profile')
 const handleChangeTab = (tab: string) => {
   currentTab.value = tab
+}
+
+// ===== PREFERENCES ===== //
+const currentLanguage = computed(() => locale.value as AppLocale)
+const languageSaving = ref<boolean>(false)
+const handleLanguageChange = async (event: Event) => {
+  const next = parseLocale((event.target as HTMLSelectElement).value)
+  if (!next || next === currentLanguage.value || languageSaving.value) return
+  languageSaving.value = true
+  try {
+    await setLocalePreference(next, {notify: true})
+  } finally {
+    if (!isUnmounted) languageSaving.value = false
+  }
+}
+
+const currentThemePreference = computed(() => normalizeThemePreference(appStore.theme))
+const handleThemeChange = (event: Event) => {
+  const next = normalizeThemePreference((event.target as HTMLSelectElement).value) as ThemePreference
+  setThemePreference(next)
 }
 
 // ===== PROFILE SETTINGS ===== //
@@ -221,7 +284,7 @@ const handleSignOut = () => {
   return api.auth.signOut().catch(() => {
   }).finally(() => {
     authStore.signOut()
-    ToastSuccess('账号已退出登录')
+    ToastSuccess(t('settings.profile.signedOut'))
     router.push({
       name: 'home'
     })

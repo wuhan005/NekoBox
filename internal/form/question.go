@@ -9,9 +9,9 @@ import (
 )
 
 type PostQuestion struct {
-	Content           string                  `form:"content" valid:"required;maxlen:1000" label:"提问内容"`
+	Content           string                  `form:"content" valid:"required;maxlen:1000"`
 	ReceiveReplyEmail string                  `form:"receiveReplyEmail"`
-	Images            []*multipart.FileHeader `form:"images[]" label:"图片"`
+	Images            []*multipart.FileHeader `form:"images[]"`
 	IsPrivate         bool                    `form:"isPrivate"`
-	Captcha           string                  `form:"captcha" valid:"required" label:"验证码" msg:"验证码加载错误，请尝试刷新页面重试。"`
+	Captcha           string                  `form:"captcha" valid:"required" msg:"captcha::load_error"`
 }

@@ -5,8 +5,8 @@ import (
 )
 
 type AnswerQuestion struct {
-	Answer string                  `form:"answer" valid:"required;maxlen:1000" label:"回答内容"`
-	Images []*multipart.FileHeader `form:"images[]" label:"图片"`
+	Answer string                  `form:"answer" valid:"required;maxlen:1000"`
+	Images []*multipart.FileHeader `form:"images[]"`
 }
 
 type QuestionVisible struct {
@@ -14,18 +14,18 @@ type QuestionVisible struct {
 } // @name QuestionVisible
 
 type UpdateProfile struct {
-	Name string `json:"name" valid:"required;maxlen:20" label:"昵称"`
+	Name string `json:"name" valid:"required;maxlen:20"`
 	// OldPassword is required only when changing the password.
-	OldPassword string `json:"oldPassword,omitempty" label:"旧密码"`
+	OldPassword string `json:"oldPassword,omitempty"`
 	// NewPassword changes the password if it is not empty.
-	NewPassword string `json:"newPassword,omitempty" valid:"maxlen:30" label:"新密码"`
+	NewPassword string `json:"newPassword,omitempty" valid:"maxlen:30"`
 } // @name UpdateProfile
 
 type UpdateBoxSettings struct {
-	Intro      string                `form:"intro" valid:"required;maxlen:100" label:"提问箱介绍"`
-	NotifyType string                `form:"notifyType" valid:"required" label:"通知类型"`
-	Avatar     *multipart.FileHeader `form:"avatar" label:"提问箱头像"`
-	Background *multipart.FileHeader `form:"background" label:"提问箱背景"`
+	Intro      string                `form:"intro" valid:"required;maxlen:100"`
+	NotifyType string                `form:"notifyType" valid:"required"`
+	Avatar     *multipart.FileHeader `form:"avatar"`
+	Background *multipart.FileHeader `form:"background"`
 }
 
 type UpdateHarassmentSettings struct {
@@ -38,3 +38,7 @@ type UpdateHarassmentSettings struct {
 type UpdateThemeSettings struct {
 	Theme string `json:"theme" enums:"auto,light,dark"`
 } // @name UpdateThemeSettings
+
+type UpdateLanguageSettings struct {
+	Language string `json:"language" valid:"required" enums:"zh-CN,en,ja,ko"`
+} // @name UpdateLanguageSettings

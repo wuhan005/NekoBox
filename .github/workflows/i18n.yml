@@ -1,0 +1,45 @@
+name: i18n
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - 'web/**'
+      - 'internal/**'
+      - 'templates/**'
+      - 'scripts/check-i18n.sh'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/i18n.yml'
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'internal/**'
+      - 'templates/**'
+      - 'scripts/check-i18n.sh'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/i18n.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Translation audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm --dir web install --frozen-lockfile
+      - run: bash scripts/check-i18n.sh

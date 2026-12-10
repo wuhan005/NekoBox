@@ -1,6 +1,7 @@
 import {computed, shallowRef} from 'vue'
 import {api} from '@/api/client.ts'
 import type {GlobalConfig} from '@/api/api.ts'
+import {t} from '@/i18n'
 
 export const globalConfig = shallowRef<GlobalConfig>()
 export const externalURL = computed(() => globalConfig.value?.externalURL || window.location.origin)
@@ -13,7 +14,7 @@ export function loadGlobalConfig(): Promise<GlobalConfig> {
         .then(({data: config}) => {
             const driver = config?.captcha?.type
             if (driver !== 'recaptcha' && driver !== 'go_captcha') {
-                throw new Error('未知的验证码类型')
+                throw new Error(t('captcha.unknownType'))
             }
             globalConfig.value = config
             return config

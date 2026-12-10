@@ -999,6 +999,92 @@
                 }
             }
         },
+        "/mine/settings/language": {
+            "get": {
+                "security": [
+                    {
+                        "SessionToken": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Get the language preference of the signed-in user",
+                "operationId": "getMineLanguageSettings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/LanguageSettings"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "SessionToken": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Update the language preference of the signed-in user",
+                "operationId": "updateMineLanguageSettings",
+                "parameters": [
+                    {
+                        "description": "Language preference",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UpdateLanguageSettings"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Message of the language updated",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body or unsupported language",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/mine/settings/profile": {
             "get": {
                 "security": [
@@ -1691,6 +1777,21 @@
                 }
             }
         },
+        "LanguageSettings": {
+            "type": "object",
+            "properties": {
+                "language": {
+                    "description": "Language is absent if the user has never chosen one.",
+                    "type": "string",
+                    "enum": [
+                        "zh-CN",
+                        "en",
+                        "ja",
+                        "ko"
+                    ]
+                }
+            }
+        },
         "MineBoxSettings": {
             "type": "object",
             "required": [
@@ -2033,6 +2134,15 @@
                 "domain": {
                     "type": "string"
                 },
+                "language": {
+                    "type": "string",
+                    "enum": [
+                        "zh-CN",
+                        "en",
+                        "ja",
+                        "ko"
+                    ]
+                },
                 "name": {
                     "type": "string"
                 },
@@ -2165,6 +2275,23 @@
                     "enum": [
                         "none",
                         "register_only"
+                    ]
+                }
+            }
+        },
+        "UpdateLanguageSettings": {
+            "type": "object",
+            "required": [
+                "language"
+            ],
+            "properties": {
+                "language": {
+                    "type": "string",
+                    "enum": [
+                        "zh-CN",
+                        "en",
+                        "ja",
+                        "ko"
                     ]
                 }
             }

@@ -14,6 +14,7 @@ require (
 	github.com/flamego/cache v1.1.0
 	github.com/flamego/cors v1.2.1
 	github.com/flamego/flamego v1.9.4
+	github.com/flamego/i18n v1.2.0
 	github.com/flamego/session v1.2.1
 	github.com/go-redis/redis/extra/redisotel/v8 v8.11.5
 	github.com/go-redis/redis/v8 v8.11.5
@@ -31,7 +32,7 @@ require (
 	github.com/wenlng/go-captcha-assets v1.0.7
 	github.com/wenlng/go-captcha/v2 v2.0.5
 	github.com/wuhan005/gadget v0.0.0-20221206194113-7619e407f1a0
-	github.com/wuhan005/govalid v0.0.4
+	github.com/wuhan005/govalid v0.1.0
 	github.com/xuri/excelize/v2 v2.6.0
 	go.opentelemetry.io/otel v1.10.0
 	go.opentelemetry.io/otel/exporters/stdout/stdouttrace v1.9.0
@@ -45,6 +46,7 @@ require (
 	gorm.io/driver/mysql v1.3.6
 	gorm.io/driver/postgres v1.4.5
 	gorm.io/gorm v1.24.1-0.20221019064659-5dd2bb482755
+	unknwon.dev/i18n v1.0.1
 )
 
 require (
@@ -84,6 +86,7 @@ require (
 	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 // indirect
 	github.com/golang/protobuf v1.5.3 // indirect
+	github.com/google/go-cmp v0.6.0 // indirect
 	github.com/gopherjs/gopherjs v0.0.0-20190430165422-3e4dfb77656c // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.11.3 // indirect
 	github.com/jackc/chunkreader/v2 v2.0.1 // indirect

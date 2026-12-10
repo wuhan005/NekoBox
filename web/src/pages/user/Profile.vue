@@ -12,7 +12,7 @@
       <div class="uk-card uk-card-default uk-card-small uk-card-body">
         <div style="display: flex;align-items: center;justify-content: space-between;">
           <div style="width: 36px"></div>
-          <p class="uk-text-center uk-text-small">谁都可以以匿名的形式提问</p>
+          <p class="uk-text-center uk-text-small">{{ t('profile.anonymousHint') }}</p>
           <a href="#qrcode-modal" class="uk-icon-button" uk-icon="social" uk-toggle></a>
         </div>
 
@@ -34,13 +34,14 @@
   </template>
   <Skeleton v-else-if="isLoading" :count="8"/>
   <div v-else class="uk-alert uk-alert-danger" role="alert">
-    提问箱加载失败，请重试。
-    <button type="button" class="uk-button uk-button-default" @click="fetchProfile">重新加载提问箱</button>
+    {{ t('profile.loadFailed') }}
+    <button type="button" class="uk-button uk-button-default" @click="fetchProfile">{{ t('profile.reloadButton') }}</button>
   </div>
 </template>
 
 <script setup lang="ts">
 import {ref, onMounted, onUnmounted, watchEffect} from "vue";
+import {useI18n} from "vue-i18n";
 import {api} from "@/api/client.ts";
 import type {UserProfile} from "@/api/api.ts";
 import {useRoute, useRouter} from "vue-router";
@@ -51,6 +52,7 @@ import ShareQRCode from "@/components/ShareQRCode.vue";
 import ProfileCard from "@/components/ProfileCard.vue";
 import {Skeleton} from 'vue-loading-skeleton';
 
+const {t} = useI18n()
 const route = useRoute()
 const router = useRouter()
 const domain = route.params.domain as string

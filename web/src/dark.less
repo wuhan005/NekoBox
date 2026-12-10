@@ -123,6 +123,27 @@ html[data-theme="dark"] {
     box-shadow: 0 5px 12px rgba(0, 0, 0, 0.45);
   }
 
+  .uk-dropdown-nav > li > a {
+    color: @dark-color;
+
+    &:hover {
+      color: @dark-emphasis-color;
+    }
+  }
+
+  .uk-dropdown-nav > li.uk-active > a {
+    color: @dark-emphasis-color;
+    font-weight: 600;
+  }
+
+  .language-switch-trigger {
+    color: @dark-muted-color;
+
+    &:hover {
+      color: @dark-color;
+    }
+  }
+
   .uk-tile-muted {
     background-color: @dark-surface-muted;
   }

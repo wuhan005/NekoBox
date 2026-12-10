@@ -11,7 +11,7 @@
     <meta name="twitter:image:src" content="https://box-user-assets.n3ko.cc/public/Neko.png"/>
     <title>NekoBox</title>
     <script>
-        // Apply the persisted theme (pinia "app" store) before styles load to avoid a white flash in dark mode.
+        // Apply the persisted theme (pinia "app" store) and language before styles/app load to avoid flashes.
         (function () {
             var theme = 'auto';
             try {
@@ -22,6 +22,13 @@
                 theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
             }
             document.documentElement.setAttribute('data-theme', theme);
+            try {
+                var lang = localStorage.getItem('nekobox.lang');
+                if (lang === 'zh-CN' || lang === 'en' || lang === 'ja' || lang === 'ko') {
+                    document.documentElement.lang = lang;
+                }
+            } catch (e) {
+            }
         })();
     </script>
     <style>

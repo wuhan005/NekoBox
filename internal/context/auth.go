@@ -53,11 +53,11 @@ type ToggleOptions struct {
 func Toggle(options *ToggleOptions) flamego.Handler {
 	return func(ctx Context) error {
 		if options.UserSignOutRequired && ctx.IsSignedIn {
-			return ctx.Error(http.StatusForbidden, "请先登出账号")
+			return ctx.Error(http.StatusForbidden, "auth::sign_out_required")
 		}
 
 		if options.UserSignInRequired && !ctx.IsSignedIn {
-			return ctx.Error(http.StatusUnauthorized, "请先登录账号")
+			return ctx.Error(http.StatusUnauthorized, "auth::sign_in_required")
 		}
 		return nil
 	}

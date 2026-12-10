@@ -1,16 +1,16 @@
 <template>
   <Form @submit="handleForgotPassword">
     <fieldset class="uk-fieldset">
-      <legend class="uk-legend">忘记密码</legend>
+      <legend class="uk-legend">{{ t('auth.forgotPasswordTitle') }}</legend>
       <div class="uk-margin">
-        <label class="uk-form-label" for="email">电子邮箱地址</label>
+        <label class="uk-form-label" for="email">{{ t('fields.emailAddress') }}</label>
         <Field v-model="forgotPasswordForm.email" name="email" class="uk-input" type="text" rules="required|email"
-               label="电子邮箱"/>
+               :label="t('fields.email')"/>
         <ErrorMessage class="field-error-message" name="email"/>
       </div>
       <div class="uk-margin">
         <button type="submit" class="uk-button uk-button-primary" :disabled="isLoading || !captchaReady">
-          {{ isLoading ? '提交中...' : (captchaReady ? '找回密码' : '加载中...') }}
+          {{ isLoading ? t('common.submitting') : (captchaReady ? t('auth.recoverPasswordSubmit') : t('common.loading')) }}
         </button>
       </div>
     </fieldset>
@@ -21,6 +21,7 @@
 
 <script setup lang="ts">
 import {computed, ref} from 'vue'
+import {useI18n} from 'vue-i18n'
 import {Form, Field, ErrorMessage} from "vee-validate";
 import {api} from "@/api/client.ts";
 import type {ForgotPassword} from "@/api/api.ts";
@@ -28,6 +29,7 @@ import {useRouter} from "vue-router";
 import {ToastError, ToastSuccess} from "@/utils/notify.ts";
 import Captcha from "@/components/Captcha.vue";
 
+const {t} = useI18n()
 const router = useRouter()
 
 const captchaRef = ref<InstanceType<typeof Captcha> | null>(null)
@@ -42,7 +44,7 @@ const forgotPasswordForm = ref<ForgotPassword>({
 const handleForgotPassword = async () => {
   if (isLoading.value || !captchaReady.value) return
   if (!captchaRef.value) {
-    ToastError('验证码加载失败，请刷新页面重试')
+    ToastError(t('captcha.loadFailedRefresh'))
     return
   }
 
@@ -51,11 +53,11 @@ const handleForgotPassword = async () => {
     try {
       forgotPasswordForm.value.captcha = await captchaRef.value.acquire('forgot_password')
     } catch {
-      ToastError('验证码校验未完成，请重试')
+      ToastError(t('captcha.incomplete'))
       return
     }
     if (!forgotPasswordForm.value.captcha.trim()) {
-      ToastError('验证码获取失败，请稍后再试（可能是提交过于频繁）')
+      ToastError(t('captcha.acquireFailed'))
       return
     }
     const {data} = await api.auth.forgotPassword(forgotPasswordForm.value)

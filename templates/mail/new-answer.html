@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="{{.lang}}">
 <head>
   <meta name="format-detection" content="email=no"/>
   <meta name="format-detection" content="date=no"/>
@@ -43,7 +43,7 @@
   <link href="//fonts.loli.net/css?family=Google+Sans" rel="stylesheet" type="text/css"/>
 </head>
 <body style="margin: 0; padding: 0;" bgcolor="#FFFFFF">
-<table width="100%" height="100%" style="min-width: 348px;" border="0" cellspacing="0" cellpadding="0" lang="zh-CN">
+<table width="100%" height="100%" style="min-width: 348px;" border="0" cellspacing="0" cellpadding="0" lang="{{.lang}}">
   <tbody>
   <tr height="32" style="height: 32px;">
     <td></td>
@@ -61,7 +61,7 @@
                  align="center" class="mdv2rw">
               <div style="font-family: 'Google Sans',Roboto,RobotoDraft,Helvetica,Arial,sans-serif;border-bottom: thin solid #dadce0; color: rgba(0,0,0,0.87); line-height: 32px; padding-bottom: 24px;text-align: center; word-break: break-word;">
                 <div style="font-size: 24px;">
-                  您在 NekoBox 的提问有了回复
+                  {{.heading}}
                 </div>
                 <table align="center" style="margin-top:8px;">
                   <tbody>
@@ -89,7 +89,7 @@
                   <a href="{{.link}}" target="_blank"
                      link-id="main-button-link"
                      style="font-family: 'Google Sans',Roboto,RobotoDraft,Helvetica,Arial,sans-serif; line-height: 16px; color: #ffffff; font-weight: 400; text-decoration: none;font-size: 14px;display:inline-block;padding: 10px 24px;background-color: #4184F3; border-radius: 5px; min-width: 90px;">
-                    查看提问
+                    {{.action}}
                   </a>
                 </div>
                 <br/>
@@ -98,7 +98,7 @@
             <div style="text-align: left;">
               <div style="font-family: Roboto-Regular,Helvetica,Arial,sans-serif;color: rgba(0,0,0,0.54);font-size: 11px; line-height: 18px; padding-top: 12px; text-align: center;">
                 <div>
-                  我们向您发送这封邮件来告诉您在 NekoBox 的活动状态，若您未曾使用过 NekoBox，请忽略本邮件。
+                  {{.footer}}
                 </div>
                 <div style="direction: ltr;">
                   {{ .year }} NekoBox

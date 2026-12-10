@@ -37,7 +37,7 @@ func NewCaptchaHandler() *CaptchaHandler {
 func (*CaptchaHandler) Challenge(ctx context.Context, svc captcha.Service, c cache.Cache) error {
 	if err := captcha.CheckChallengeRateLimit(ctx.Request().Context(), c, ctx.IP()); err != nil {
 		if errors.Is(err, captcha.ErrRateLimited) {
-			return ctx.Error(http.StatusTooManyRequests, "请求过于频繁，请稍后再试")
+			return ctx.Error(http.StatusTooManyRequests, "common::rate_limited")
 		}
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to check captcha challenge rate limit")
 		return ctx.ServerError()
@@ -46,7 +46,7 @@ func (*CaptchaHandler) Challenge(ctx context.Context, svc captcha.Service, c cac
 	data, err := svc.Generate(ctx.Request().Context(), c)
 	if err != nil {
 		if errors.Is(err, captcha.ErrUnsupported) {
-			return ctx.Error(http.StatusBadRequest, "当前验证码模式不支持滑块挑战")
+			return ctx.Error(http.StatusBadRequest, "captcha::slide_unsupported")
 		}
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to generate captcha challenge")
 		return ctx.ServerError()
@@ -71,9 +71,9 @@ func (*CaptchaHandler) Verify(ctx context.Context, svc captcha.Service, c cache.
 	if err != nil {
 		switch {
 		case errors.Is(err, captcha.ErrUnsupported):
-			return ctx.Error(http.StatusBadRequest, "当前验证码模式不支持滑块挑战")
+			return ctx.Error(http.StatusBadRequest, "captcha::slide_unsupported")
 		case errors.Is(err, captcha.ErrVerifyFailed):
-			return ctx.Error(http.StatusBadRequest, "滑动校验失败，请重试")
+			return ctx.Error(http.StatusBadRequest, "captcha::slide_verify_failed")
 		default:
 			logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to verify captcha challenge")
 			return ctx.ServerError()

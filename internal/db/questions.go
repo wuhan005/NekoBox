@@ -52,28 +52,31 @@ type Question struct {
 	Answer                string
 	AnswerCensorMetadata  datatypes.JSON
 	ReceiveReplyEmail     string
-	AskerUserID           uint `gorm:"index:idx_question_asker_user_id_id,expression:asker_user_id\\,id"`
+	ReceiveReplyLanguage  string `gorm:"size:16"`
+	AskerUserID           uint   `gorm:"index:idx_question_asker_user_id_id,expression:asker_user_id\\,id"`
 	IsPrivate             bool `gorm:"default: FALSE; NOT NULL"`
 }
 
 type CreateQuestionOptions struct {
-	FromIP            string
-	UserID            uint
-	Content           string
-	ReceiveReplyEmail string
-	AskerUserID       uint
-	IsPrivate         bool
+	FromIP               string
+	UserID               uint
+	Content              string
+	ReceiveReplyEmail    string
+	ReceiveReplyLanguage string
+	AskerUserID          uint
+	IsPrivate            bool
 }
 
 func (db *questions) Create(ctx context.Context, opts CreateQuestionOptions) (*Question, error) {
 	question := Question{
-		FromIP:            opts.FromIP,
-		UserID:            opts.UserID,
-		Token:             randstr.String(6),
-		Content:           opts.Content,
-		ReceiveReplyEmail: opts.ReceiveReplyEmail,
-		AskerUserID:       opts.AskerUserID,
-		IsPrivate:         opts.IsPrivate,
+		FromIP:               opts.FromIP,
+		UserID:               opts.UserID,
+		Token:                randstr.String(6),
+		Content:              opts.Content,
+		ReceiveReplyEmail:    opts.ReceiveReplyEmail,
+		ReceiveReplyLanguage: opts.ReceiveReplyLanguage,
+		AskerUserID:          opts.AskerUserID,
+		IsPrivate:            opts.IsPrivate,
 	}
 	return &question, db.WithContext(ctx).Create(&question).Error
 }
@@ -117,7 +120,7 @@ func checkTextCensorResponseValid(raw json.RawMessage) bool {
 	return response.SourceName != ""
 }
 
-var ErrQuestionNotExist = errors.New("提问不存在")
+var ErrQuestionNotExist = errors.New("question does not exist")
 
 func (db *questions) GetByID(ctx context.Context, id uint) (*Question, error) {
 	var question Question

@@ -11,8 +11,8 @@
         >
           <div>
             <hr v-if="index > 0">
-            <span v-if="!question.isAnswered" class="uk-label uk-float-right uk-margin-small-right">未回答</span>
-            <span v-if="question.isPrivate" class="uk-label uk-label-warning uk-float-right uk-margin-small-right">私密</span>
+            <span v-if="!question.isAnswered" class="uk-label uk-float-right uk-margin-small-right">{{ t('mine.unanswered') }}</span>
+            <span v-if="question.isPrivate" class="uk-label uk-label-warning uk-float-right uk-margin-small-right">{{ t('mine.privateBadge') }}</span>
             <div class="uk-text-left uk-text-small uk-text-muted">{{ humanizeDate(question.createdAt) }}</div>
             <p class="uk-text-small uk-text-break">{{ question.content }}</p>
           </div>
@@ -27,12 +27,12 @@
             :disabled="received.isLoading"
             @click="fetchReceivedQuestions"
         >
-          <span v-if="!received.isLoading">加载更多</span>
-          <span v-else>加载中...</span>
+          <span v-if="!received.isLoading">{{ t('common.loadMore') }}</span>
+          <span v-else>{{ t('common.loading') }}</span>
         </button>
         <div v-else class="uk-text-meta uk-text-center">
           <hr>
-          无更多提问
+          {{ t('common.noMoreQuestions') }}
           <br><br>
         </div>
       </div>
@@ -49,10 +49,10 @@
         >
           <div>
             <hr v-if="index > 0">
-            <span v-if="!question.isAnswered" class="uk-label uk-float-right uk-margin-small-right">未回答</span>
-            <span v-if="question.isPrivate" class="uk-label uk-label-warning uk-float-right uk-margin-small-right">私密</span>
+            <span v-if="!question.isAnswered" class="uk-label uk-float-right uk-margin-small-right">{{ t('mine.unanswered') }}</span>
+            <span v-if="question.isPrivate" class="uk-label uk-label-warning uk-float-right uk-margin-small-right">{{ t('mine.privateBadge') }}</span>
             <div class="uk-text-left uk-text-small uk-text-muted">
-              {{ humanizeDate(question.createdAt) }} · @{{ question.targetDomain || '已失效提问箱' }}
+              {{ humanizeDate(question.createdAt) }} · @{{ question.targetDomain || t('mine.expiredBox') }}
             </div>
             <p class="uk-text-small uk-text-break">{{ question.content }}</p>
           </div>
@@ -67,12 +67,12 @@
             :disabled="sent.isLoading"
             @click="fetchSentQuestions"
         >
-          <span v-if="!sent.isLoading">加载更多</span>
-          <span v-else>加载中...</span>
+          <span v-if="!sent.isLoading">{{ t('common.loadMore') }}</span>
+          <span v-else>{{ t('common.loading') }}</span>
         </button>
         <div v-else class="uk-text-meta uk-text-center">
           <hr>
-          无更多提问
+          {{ t('common.noMoreQuestions') }}
           <br><br>
         </div>
       </div>
@@ -82,6 +82,7 @@
 
 <script setup lang="ts">
 import {computed, reactive, ref, onMounted} from "vue";
+import {useI18n} from "vue-i18n";
 import {api} from "@/api/client.ts";
 import type {MineQuestionsItem, MineSentQuestionsItem} from "@/api/api.ts";
 import {useRouter} from "vue-router";
@@ -90,6 +91,7 @@ import {useAuthStore} from "@/store";
 import {Skeleton} from "vue-loading-skeleton";
 import UkTabs from "@/components/UkTabs.vue";
 
+const {t} = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
 
@@ -97,8 +99,8 @@ const PAGE_SIZE = 20
 const receivedTotal = ref<number>(0)
 const sentTotal = ref<number>(0)
 const TABS = computed(() => [
-  {name: 'received', label: `我收到的问题 (${receivedTotal.value})`},
-  {name: 'sent', label: `我的提问 (${sentTotal.value})`},
+  {name: 'received', label: t('mine.receivedTab', {count: receivedTotal.value})},
+  {name: 'sent', label: t('mine.sentTab', {count: sentTotal.value})},
 ])
 
 const currentTab = ref<string>('received')

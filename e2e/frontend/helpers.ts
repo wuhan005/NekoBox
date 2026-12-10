@@ -73,6 +73,12 @@ export async function mockFrontendRoutes({page, baseURL}: {page: Page; baseURL?:
                     harassmentSettingType: 'register_only', blockWords: 'blocked',
                 } : 'Saved');
             }
+            if (path === '/api/mine/settings/theme') {
+                return respond(route, request.method() === 'GET' ? {} : 'Saved');
+            }
+            if (path === '/api/mine/settings/language') {
+                return respond(route, request.method() === 'GET' ? {} : 'Saved');
+            }
             if (/^\/api\/users\/\w+\/profile$/.test(path)) return respond(route, profile(path.split('/')[3]));
             if (/^\/api\/users\/\w+\/questions$/.test(path)) {
                 return respond(route, request.method() === 'GET' ? {
