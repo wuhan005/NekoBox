@@ -1,30 +1,30 @@
 <template>
   <div v-if="!canPostQuestion">
     <div uk-alert class="uk-text-center">
-      <p>提问箱的主人设置了仅注册用户才能提问，你需要先登录 NekoBox 才能向他提问。</p>
+      <p>{{ t('question.registerOnlyNotice') }}</p>
     </div>
     <div class="uk-margin uk-text-center">
-      <RouterLink class="uk-button uk-button-primary" :to="{name: 'sign-in', query: {to: route.fullPath}}">前往登录</RouterLink>
+      <RouterLink class="uk-button uk-button-primary" :to="{name: 'sign-in', query: {to: route.fullPath}}">{{ t('question.goToSignIn') }}</RouterLink>
     </div>
   </div>
 
   <div v-else class="uk-margin">
     <div v-if="successMessageVisible" class="uk-alert uk-alert-success">
-      <button type="button" class="uk-alert-close" uk-close aria-label="关闭提示" @click="successMessageVisible = false"></button>
+      <button type="button" class="uk-alert-close" uk-close :aria-label="t('common.closeAlert')" @click="successMessageVisible = false"></button>
       <p v-html="successMessage"></p>
     </div>
 
     <Form @submit="handleSubmit">
       <div class="uk-margin uk-text-center">
       <textarea v-model="postQuestionForm.content"
-                name="content" class="uk-textarea" rows="5" placeholder="在此处撰写你的问题..."
+                name="content" class="uk-textarea" rows="5" :placeholder="t('question.placeholder')"
                 maxlength="1000"></textarea>
 
         <div class="upload-toolbar">
           <div class="uk-form-custom">
             <a href="#" class="uk-icon-link" uk-icon="image" style="margin-left: 10px"></a>
             <span style="font-size: 12px; margin-left: 5px">
-            {{ postQuestionForm.images.length === 0 ? '添加图片' : postQuestionForm.images[0].name }}
+            {{ postQuestionForm.images.length === 0 ? t('common.addImage') : postQuestionForm.images[0].name }}
           </span>
             <input ref="imageUploader" name="images" type="file" accept="image/*" @change="handleSelectImage">
           </div>
@@ -35,17 +35,17 @@
 
       <div class="uk-margin uk-grid-small">
         <label class="uk-text-small">
-          <input v-model="postQuestionForm.isPrivate" name="private" type="checkbox" class="uk-checkbox"/> 回复后不公开提问
+          <input v-model="postQuestionForm.isPrivate" name="private" type="checkbox" class="uk-checkbox"/> {{ t('question.keepPrivate') }}
         </label>
         <label class="uk-text-small">
-          <input v-model="receiveReplyViaEmail" type="checkbox" class="uk-checkbox"/> 我想接收回复通知
+          <input v-model="receiveReplyViaEmail" type="checkbox" class="uk-checkbox"/> {{ t('question.receiveReplyEmail') }}
         </label>
         <div v-show="receiveReplyViaEmail">
           <label>
             <label
-                class="uk-form-label">接收回复通知的电子邮箱地址（当你的提问被提问箱主人回复时，你将收到一封邮件）</label>
+                class="uk-form-label">{{ t('question.receiveReplyEmailLabel') }}</label>
             <input v-model="postQuestionForm.receiveReplyEmail" name="receiveReplyEmail" class="uk-input" type="text"
-                   placeholder="电子邮箱地址"/>
+                   :placeholder="t('fields.emailAddress')"/>
           </label>
         </div>
         <br>
@@ -53,7 +53,7 @@
 
       <div class="uk-margin uk-text-center">
         <button type="submit" class="uk-button uk-button-primary" :disabled="isLoading || !captchaReady">
-          {{ isLoading ? '发送中...' : (captchaReady ? '发送提问' : '加载中...') }}
+          {{ isLoading ? t('question.sending') : (captchaReady ? t('question.sendButton') : t('common.loading')) }}
         </button>
       </div>
     </Form>
@@ -64,6 +64,7 @@
 
 <script setup lang="ts">
 import {ref, computed, defineProps} from "vue";
+import {useI18n} from "vue-i18n";
 import {useAppStore, useAuthStore} from "@/store";
 import {api} from "@/api/client.ts";
 import {Form} from "vee-validate";
@@ -71,6 +72,7 @@ import {ToastError} from "@/utils/notify.ts";
 import {useRoute} from "vue-router";
 import Captcha from "@/components/Captcha.vue";
 
+const {t} = useI18n()
 const route = useRoute();
 
 const authStore = useAuthStore()
@@ -116,7 +118,7 @@ const successMessage = ref<string>('')
 const handleSubmit = async () => {
   if (isLoading.value || !captchaReady.value) return
   if (!captchaRef.value) {
-    ToastError('验证码加载失败，请刷新页面重试')
+    ToastError(t('captcha.loadFailedRefresh'))
     return
   }
 
@@ -126,11 +128,11 @@ const handleSubmit = async () => {
     try {
       captcha = await captchaRef.value.acquire('post_question')
     } catch {
-      ToastError('验证码校验未完成，请重试')
+      ToastError(t('captcha.incomplete'))
       return
     }
     if (!captcha.trim()) {
-      ToastError('验证码获取失败，请稍后再试（可能是提交过于频繁）')
+      ToastError(t('captcha.acquireFailed'))
       return
     }
     const {content, receiveReplyEmail, images, isPrivate} = postQuestionForm.value

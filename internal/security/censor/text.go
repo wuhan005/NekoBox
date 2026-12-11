@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/wuhan005/NekoBox/internal/i18n"
 )
 
 type ForbiddenType string
@@ -26,18 +28,18 @@ const (
 	ForbiddenTypeHarmful     ForbiddenType = "harmful"
 )
 
-func (f ForbiddenType) String() string {
+func (f ForbiddenType) LocaleKey() string {
 	return map[ForbiddenType]string{
-		ForbiddenTypeSpam:        "含垃圾信息",
-		ForbiddenTypeAd:          "广告",
-		ForbiddenTypePolitics:    "涉政",
-		ForbiddenTypeTerrorism:   "暴恐",
-		ForbiddenTypeAbuse:       "辱骂",
-		ForbiddenTypePorn:        "色情",
-		ForbiddenTypeFlood:       "灌水",
-		ForbiddenTypeContraband:  "违禁",
-		ForbiddenTypeMeaningless: "无意义",
-		ForbiddenTypeHarmful:     "不良场景",
+		ForbiddenTypeSpam:        "censor::type_spam",
+		ForbiddenTypeAd:          "censor::type_ad",
+		ForbiddenTypePolitics:    "censor::type_politics",
+		ForbiddenTypeTerrorism:   "censor::type_terrorism",
+		ForbiddenTypeAbuse:       "censor::type_abuse",
+		ForbiddenTypePorn:        "censor::type_porn",
+		ForbiddenTypeFlood:       "censor::type_flood",
+		ForbiddenTypeContraband:  "censor::type_contraband",
+		ForbiddenTypeMeaningless: "censor::type_meaningless",
+		ForbiddenTypeHarmful:     "censor::type_harmful",
 	}[f]
 }
 
@@ -55,13 +57,16 @@ func (r *TextCensorResponse) ToJSON() []byte {
 	return jsonBytes
 }
 
-func (r *TextCensorResponse) ErrorMessage() string {
-	errorMessage := "内容安全检查不通过"
-	if r.ForbiddenType != "" {
-		errorMessage += fmt.Sprintf(" [%s]", r.ForbiddenType.String())
+func (r *TextCensorResponse) ErrorMessage(l i18n.Locale) string {
+	if l == nil {
+		l = i18n.LocaleOf(i18n.LangZhCN)
+	}
+	errorMessage := l.Translate("censor::rejected")
+	if key := r.ForbiddenType.LocaleKey(); key != "" {
+		errorMessage += fmt.Sprintf(" [%s]", l.Translate(key))
 	}
 	if r.Hint != "" {
-		errorMessage += fmt.Sprintf("，相关标签：%q", r.Hint)
+		errorMessage += l.Translate("censor::hint_suffix", r.Hint)
 	}
 	return errorMessage
 }
@@ -72,8 +77,8 @@ type TextCensor interface {
 }
 
 var TrustedHosts = []string{
-	"xhslink.com", // 小红书
-	"weibo.com",   // 微博
+	"xhslink.com", // Xiaohongshu
+	"weibo.com",   // Weibo
 	"b23.tv",      // Bilibili
 }
 

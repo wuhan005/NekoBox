@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/wuhan005/NekoBox/internal/conf"
+	"github.com/wuhan005/NekoBox/internal/i18n"
 )
 
 var Users UsersStore
@@ -31,6 +32,7 @@ type UsersStore interface {
 	SetName(ctx context.Context, id uint, name string) error
 	UpdateHarassmentSetting(ctx context.Context, id uint, options HarassmentSettingOptions) error
 	SetTheme(ctx context.Context, id uint, theme ThemeType) error
+	SetLanguage(ctx context.Context, id uint, language string) error
 	Authenticate(ctx context.Context, email, password string) (*User, error)
 	ChangePassword(ctx context.Context, id uint, oldPassword, newPassword string) error
 	UpdatePassword(ctx context.Context, id uint, newPassword string) error
@@ -59,7 +61,8 @@ type User struct {
 	HarassmentSetting HarassmentSettingType
 	BlockWords        string
 	Theme             ThemeType
-	SessionVersion    uint `gorm:"not null;default:0"`
+	Language          string `gorm:"size:16"`
+	SessionVersion    uint   `gorm:"not null;default:0"`
 }
 
 func (u *User) BeforeCreate(_ *gorm.DB) error {
@@ -114,13 +117,14 @@ type CreateUserOptions struct {
 	Domain     string
 	Background string
 	Intro      string
+	Language   string
 }
 
 var (
-	ErrUserNotExists   = errors.New("账号不存在")
-	ErrBadCredential   = errors.New("邮箱或密码错误")
-	ErrDuplicateEmail  = errors.New("这个邮箱已经注册过账号了！")
-	ErrDuplicateDomain = errors.New("个性域名重复了，换一个吧~")
+	ErrUserNotExists   = errors.New("user does not exist")
+	ErrBadCredential   = errors.New("bad credential")
+	ErrDuplicateEmail  = errors.New("duplicate email")
+	ErrDuplicateDomain = errors.New("duplicate domain")
 )
 
 func (db *users) Create(ctx context.Context, opts CreateUserOptions) error {
@@ -128,6 +132,10 @@ func (db *users) Create(ctx context.Context, opts CreateUserOptions) error {
 		return err
 	}
 
+	lang := ""
+	if i18n.IsSupported(opts.Language) {
+		lang = opts.Language
+	}
 	newUser := &User{
 		Name:       opts.Name,
 		Password:   opts.Password,
@@ -137,6 +145,7 @@ func (db *users) Create(ctx context.Context, opts CreateUserOptions) error {
 		Background: opts.Background,
 		Intro:      opts.Intro,
 		Notify:     NotifyTypeEmail,
+		Language:   lang,
 	}
 	newUser.EncodePassword()
 
@@ -257,6 +266,17 @@ func (db *users) SetTheme(ctx context.Context, id uint, theme ThemeType) error {
 
 	if err := db.WithContext(ctx).Model(&User{}).Where("id = ?", id).Update("theme", theme).Error; err != nil {
 		return errors.Wrap(err, "update user theme")
+	}
+	return nil
+}
+
+func (db *users) SetLanguage(ctx context.Context, id uint, language string) error {
+	if !i18n.IsSupported(language) {
+		return errors.Errorf("unexpected language: %q", language)
+	}
+
+	if err := db.WithContext(ctx).Model(&User{}).Where("id = ?", id).Update("language", language).Error; err != nil {
+		return errors.Wrap(err, "update user language")
 	}
 	return nil
 }

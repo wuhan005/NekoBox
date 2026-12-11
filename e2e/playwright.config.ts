@@ -24,6 +24,7 @@ export default defineConfig({
 
     use: {
         baseURL: process.env.E2E_BASE_URL || 'http://localhost:3000',
+        locale: 'zh-CN',
         trace: 'on-first-retry',
         screenshot: 'only-on-failure',
         // Give Vue time to hydrate and animations to settle.

@@ -26,21 +26,21 @@ func NewWebhookHandler() *WebhookHandler {
 
 func (*WebhookHandler) Creem(ctx context.Context) error {
 	if !conf.Creem.Ready() {
-		return ctx.Error(http.StatusServiceUnavailable, "支付服务暂未开放")
+		return ctx.Error(http.StatusServiceUnavailable, "webhook::payment_unavailable")
 	}
 
 	request := ctx.Request().Request
 	body, err := io.ReadAll(http.MaxBytesReader(ctx.ResponseWriter(), request.Body, 1<<20))
 	if err != nil {
-		return ctx.Error(http.StatusBadRequest, "无效的回调请求")
+		return ctx.Error(http.StatusBadRequest, "webhook::invalid_request")
 	}
 
 	event, err := creem.ParseWebhook(body, request.Header.Get(creem.WebhookSignatureHeader), conf.Creem.WebhookSecret)
 	if errors.Is(err, creem.ErrInvalidWebhookSignature) {
-		return ctx.Error(http.StatusUnauthorized, "回调签名无效")
+		return ctx.Error(http.StatusUnauthorized, "webhook::invalid_signature")
 	}
 	if err != nil {
-		return ctx.Error(http.StatusBadRequest, "无效的回调请求")
+		return ctx.Error(http.StatusBadRequest, "webhook::invalid_request")
 	}
 	switch event.Type {
 	case creem.EventCheckoutCompleted:
@@ -55,7 +55,7 @@ func (*WebhookHandler) Creem(ctx context.Context) error {
 func handleCreemCheckout(ctx context.Context, event creem.WebhookEvent) error {
 	checkout, err := event.CompletedCheckout()
 	if err != nil {
-		return ctx.Error(http.StatusBadRequest, "无效的回调请求")
+		return ctx.Error(http.StatusBadRequest, "webhook::invalid_request")
 	}
 	productID := checkout.Order.ProductID
 	if checkout.Status != "completed" || checkout.Order.Status != "paid" ||
@@ -70,7 +70,7 @@ func handleCreemCheckout(ctx context.Context, event creem.WebhookEvent) error {
 		return ctx.Success()
 	}
 	if checkout.Order.ID == "" || checkout.Order.CreatedAt.IsZero() {
-		return ctx.Error(http.StatusBadRequest, "付款订单信息不完整")
+		return ctx.Error(http.StatusBadRequest, "webhook::incomplete_order")
 	}
 
 	requestContext := ctx.Request().Context()
@@ -88,14 +88,14 @@ func handleCreemCheckout(ctx context.Context, event creem.WebhookEvent) error {
 func handleCreemRefund(ctx context.Context, event creem.WebhookEvent) error {
 	refund, err := event.Refund()
 	if err != nil {
-		return ctx.Error(http.StatusBadRequest, "无效的回调请求")
+		return ctx.Error(http.StatusBadRequest, "webhook::invalid_request")
 	}
 	if !refund.IsFull() {
 		return ctx.Success()
 	}
 	orderID := refund.Transaction.OrderID
 	if orderID == "" {
-		return ctx.Error(http.StatusBadRequest, "退款订单信息不完整")
+		return ctx.Error(http.StatusBadRequest, "webhook::incomplete_refund")
 	}
 	requestContext := ctx.Request().Context()
 	if err := db.SubscriptionRefunds.CreateIfNotExist(requestContext, orderID); err != nil {

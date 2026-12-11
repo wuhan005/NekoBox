@@ -1,16 +1,14 @@
 <template>
   <Skeleton :loading="isInitLoading" :count="5"></Skeleton>
   <div v-if="!isInitLoading && questionCount > 0">
-    <p class="uk-text-left uk-text-muted uk-text-small">@{{ props.pageProfileName }} 以前回答过的问题 ({{
-        questionCount
-      }})</p>
+    <p class="uk-text-left uk-text-muted uk-text-small">{{ t('profile.answeredHeading', {name: props.pageProfileName, count: questionCount}) }}</p>
 
     <div id="question-list">
       <div v-for="question in questions" v-bind:key="question.id">
         <hr>
         <a class="uk-button uk-button-default uk-button-small uk-float-right"
            :href="router.resolve({name: 'question', params: {domain: props.pageProfileDomain, questionID: question.id}}).href"
-           @click.prevent="handleViewQuestion(question)">查看回答</a>
+           @click.prevent="handleViewQuestion(question)">{{ t('profile.viewAnswer') }}</a>
         <div class="uk-text-left uk-text-small uk-text-muted">{{ humanizeDate(question.createdAt) }}</div>
         <p class="uk-text-small uk-text-break">{{ question.content }}</p>
       </div>
@@ -20,12 +18,12 @@
       <button v-if="hasMore" type="button" class="uk-button uk-button-default uk-width-1-1 uk-margin-small-bottom"
               :disabled="isLoading"
               @click="fetchQuestions">
-        <span v-if="hasMore && !isLoading">加载更多</span>
-        <span v-if="isLoading">加载中...</span>
+        <span v-if="hasMore && !isLoading">{{ t('common.loadMore') }}</span>
+        <span v-if="isLoading">{{ t('common.loading') }}</span>
       </button>
       <div v-else class="uk-text-meta uk-text-center">
         <hr>
-        无更多提问
+        {{ t('common.noMoreQuestions') }}
         <br><br>
       </div>
     </div>
@@ -34,6 +32,7 @@
 
 <script setup lang="ts">
 import {defineProps, watch, ref} from "vue";
+import {useI18n} from "vue-i18n";
 import {api} from '@/api/client.ts'
 import type {PageQuestionsItem} from '@/api/api.ts'
 import {humanizeDate} from "@/utils/humanize.ts";
@@ -51,6 +50,7 @@ const props = defineProps({
   }
 })
 
+const {t} = useI18n()
 const router = useRouter()
 
 const PAGE_SIZE = 20

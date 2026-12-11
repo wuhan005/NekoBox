@@ -1,7 +1,7 @@
 <template>
   <div v-if="loadError" class="uk-alert uk-alert-danger uk-text-small" role="alert">
-    验证码加载失败，请重试。
-    <button type="button" class="uk-button uk-button-default uk-button-small" @click="initialize">重新加载验证码</button>
+    {{ t('captcha.loadFailedRetry') }}
+    <button type="button" class="uk-button uk-button-default uk-button-small" @click="initialize">{{ t('captcha.reloadButton') }}</button>
   </div>
   <div v-if="config?.type === 'go_captcha'" class="captcha-popover" :class="{ 'captcha-popover-visible': popoverVisible }">
     <div class="captcha-popover-mask" @click="cancelChallenge"></div>
@@ -15,7 +15,8 @@
 </template>
 
 <script setup lang="ts">
-import {onMounted, onUnmounted, ref, shallowRef} from 'vue'
+import {computed, onMounted, onUnmounted, ref, shallowRef} from 'vue'
+import {useI18n} from 'vue-i18n'
 import {Slide} from 'go-captcha-vue'
 import 'go-captcha-vue/dist/style.css'
 import {api} from '@/api/client.ts'
@@ -29,6 +30,7 @@ interface SlidePoint {
   y: number;
 }
 
+const {t} = useI18n()
 const config = shallowRef<CaptchaConfig | null>(null)
 const ready = ref<boolean>(false)
 const initializing = ref<boolean>(false)
@@ -47,12 +49,12 @@ const slideData = ref({
   image: '',
   thumb: '',
 })
-const slideConfig = {
+const slideConfig = computed(() => ({
   width: 300,
   height: 220,
   showTheme: true,
-  title: '请拖动滑块完成拼图',
-}
+  title: t('captcha.slideTitle'),
+}))
 
 // Promise controller for the in-flight acquire() call. Cleared on resolve/reject.
 let pendingResolver: { resolve: (token: string) => void; reject: (err: Error) => void } | null = null
@@ -163,7 +165,7 @@ async function acquire(action = 'submit'): Promise<string> {
     return E2E_BYPASS_TOKEN
   }
 
-  if (!ready.value || !config.value) throw new Error('验证码尚未就绪')
+  if (!ready.value || !config.value) throw new Error(t('captcha.notReady'))
 
   if (config.value.type === 'recaptcha') {
     return await executeRecaptcha(config.value, action)

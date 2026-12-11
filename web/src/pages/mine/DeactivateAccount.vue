@@ -1,22 +1,24 @@
 <template>
   <fieldset class="uk-fieldset">
-    <legend class="uk-legend">停用账号</legend>
+    <legend class="uk-legend">{{ t('settings.deactivate.title') }}</legend>
     <div class="uk-margin">
-      停用后，您的账号将无法登录，您的提问箱页面以及提问将无法访问，其他人也无法再给您发送新的提问。<b>该操作无法撤销！请谨慎操作！</b>
+      {{ t('settings.deactivate.desc') }}<b>{{ t('settings.deactivate.warning') }}</b>
       <br>
       <br>
-      <button type="button" class="uk-button uk-button-danger" @click="handleDeactivateAccount">我确认停用账号</button>
-      <button type="button" class="uk-button uk-button-default" @click="handleBack">返回</button>
+      <button type="button" class="uk-button uk-button-danger" @click="handleDeactivateAccount">{{ t('settings.deactivate.confirmButton') }}</button>
+      <button type="button" class="uk-button uk-button-default" @click="handleBack">{{ t('common.back') }}</button>
     </div>
   </fieldset>
 </template>
 
 <script setup lang="ts">
+import {useI18n} from "vue-i18n";
 import {useRouter} from "vue-router";
 import {api} from "@/api/client.ts";
 import {ToastSuccess} from "@/utils/notify.ts";
 import {useAuthStore} from "@/store";
 
+const {t} = useI18n()
 const authStore = useAuthStore()
 const router = useRouter()
 

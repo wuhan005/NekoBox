@@ -2,14 +2,14 @@
   <div class="uk-card uk-card-default uk-card-body">
     <div class="uk-child-width-expand@s" uk-grid>
       <div>
-        <h2>给 NekoBox 打钱</h2>
-        <p>NekoBox 创立于 2020 年疫情初期，一开始是我疫情在家花了三天时间随手写得一个匿名留言箱。</p>
-        <p>目前 NekoBox 的服务器开销还是我一个人承担，如果你也想为我分担一些，欢迎给 NekoBox 打钱！👏🏻</p>
+        <h2>{{ t('sponsor.title') }}</h2>
+        <p>{{ t('sponsor.story1') }}</p>
+        <p>{{ t('sponsor.story2') }}</p>
       </div>
       <div>
         <div class="sponsor">
           <div class="alipay popup" style="">
-            <div class="head">谢谢老板 Thanks♪(･ω･)ﾉ</div>
+            <div class="head">{{ t('sponsor.thanksHeader') }}</div>
             <div class="qrcode">
               <div class="qrcode-li alipay"><img
                   src="https://img13.360buyimg.com/ceco/jfs/t1/2848/30/22668/22212/66b6ee87F15f75426/9f8969181dd1f244.png"
@@ -20,13 +20,13 @@
               </div>
             </div>
             <ul class="platform">
-              <li class="icon-alipay active" data-bg-color="#00a2ea" data-thanks="谢谢老板 Thanks♪(･ω･)ﾉ"></li>
+              <li class="icon-alipay active" data-bg-color="#00a2ea" :data-thanks="t('sponsor.thanksHeader')"></li>
             </ul>
           </div>
         </div>
       </div>
     </div>
-    <div uk-alert class="uk-text-small">感谢以下小伙伴对 NekoBox 的支持！</div>
+    <div uk-alert class="uk-text-small">{{ t('sponsor.supportersHeading') }}</div>
     <table class="uk-table uk-table-small uk-table-divider uk-text-small">
       <tbody v-html="sponsorHtml"></tbody>
     </table>
@@ -35,8 +35,10 @@
 
 <script setup lang="ts">
 import {ref, onMounted} from "vue";
+import {useI18n} from "vue-i18n";
 import {getSponsors} from "@/utils/feeds.ts";
 
+const {t} = useI18n()
 const sponsorHtml = ref<string>('')
 
 onMounted(() => {

@@ -1,4 +1,5 @@
 import {watch} from "vue";
+import {t} from "@/i18n";
 import {useAppStore, useAuthStore} from "@/store";
 import {api} from "@/api/client.ts";
 
@@ -8,10 +9,8 @@ export type ResolvedTheme = 'light' | 'dark'
 
 export const THEME_PREFERENCES: ThemePreference[] = ['auto', 'light', 'dark']
 
-export const THEME_LABELS: Record<ThemePreference, string> = {
-    auto: '跟随系统',
-    light: '浅色',
-    dark: '深色',
+export function themeLabel(preference: ThemePreference): string {
+    return t(`theme.${preference}`)
 }
 
 const ACCOUNT_SAVE_DELAY_MS = 300

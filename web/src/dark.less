@@ -123,6 +123,19 @@ html[data-theme="dark"] {
     box-shadow: 0 5px 12px rgba(0, 0, 0, 0.45);
   }
 
+  .uk-dropdown-nav > li > a {
+    color: @dark-color;
+
+    &:hover {
+      color: @dark-emphasis-color;
+    }
+  }
+
+  .uk-dropdown-nav > li.uk-active > a {
+    color: @dark-emphasis-color;
+    font-weight: 600;
+  }
+
   .uk-tile-muted {
     background-color: @dark-surface-muted;
   }
@@ -242,6 +255,31 @@ html[data-theme="dark"] {
     &::placeholder {
       color: @dark-muted-color;
     }
+  }
+
+  .uk-select-trigger:hover:not(:disabled) {
+    border-color: @dark-border-strong;
+  }
+
+  .uk-select-trigger-open {
+    border-color: @global-primary-background;
+  }
+
+  .uk-select-menu {
+    border-color: @dark-border;
+  }
+
+  .uk-select-option {
+    color: @dark-color;
+  }
+
+  .uk-select-option-focused {
+    background-color: fade(@dark-link-color, 16%);
+    color: @dark-emphasis-color;
+  }
+
+  .uk-select-option.uk-active {
+    color: @dark-link-color;
   }
 
   .uk-checkbox,

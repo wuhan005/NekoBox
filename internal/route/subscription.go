@@ -44,7 +44,7 @@ func (*SubscriptionHandler) Plan(ctx context.Context) error {
 		return ctx.ServerError()
 	}
 	if len(plans) == 0 {
-		return ctx.Error(http.StatusNotFound, "套餐不存在")
+		return ctx.Error(http.StatusNotFound, "subscription::plan_not_found")
 	}
 
 	resp := response.SubscriptionPlan{Code: code, Prices: []response.SubscriptionPrice{}}
@@ -81,16 +81,16 @@ func (*SubscriptionHandler) Plan(ctx context.Context) error {
 func (h *SubscriptionHandler) Checkout(ctx context.Context, f form.CheckoutSubscription) error {
 	period := db.SubscriptionPeriod(f.Period)
 	if period.Months() == 0 {
-		return ctx.Error(http.StatusBadRequest, "未知的付费周期")
+		return ctx.Error(http.StatusBadRequest, "subscription::unknown_period")
 	}
 	if !conf.Creem.Ready() {
-		return ctx.Error(http.StatusServiceUnavailable, "该套餐暂未开放")
+		return ctx.Error(http.StatusServiceUnavailable, "subscription::plan_unavailable")
 	}
 
 	requestContext := ctx.Request().Context()
 	plan, err := db.Subscriptions.ByCodeAndPeriod(requestContext, f.Code, period)
 	if errors.Is(err, db.ErrSubscriptionNotExist) {
-		return ctx.Error(http.StatusNotFound, "套餐不存在")
+		return ctx.Error(http.StatusNotFound, "subscription::plan_not_found")
 	}
 	if err != nil {
 		logrus.WithContext(requestContext).WithError(err).Error("Failed to load subscription plan")
@@ -98,7 +98,7 @@ func (h *SubscriptionHandler) Checkout(ctx context.Context, f form.CheckoutSubsc
 	}
 
 	if !plan.CanPurchase() {
-		return ctx.Error(http.StatusServiceUnavailable, "该套餐暂未开放")
+		return ctx.Error(http.StatusServiceUnavailable, "subscription::plan_unavailable")
 	}
 	productID := plan.CreemProductID
 
@@ -129,5 +129,5 @@ func (h *SubscriptionHandler) Checkout(ctx context.Context, f form.CheckoutSubsc
 
 func creemCheckoutError(ctx context.Context, err error) error {
 	logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to create Creem checkout")
-	return ctx.Error(http.StatusBadGateway, "暂时无法打开付款页面，请稍后再试")
+	return ctx.Error(http.StatusBadGateway, "subscription::checkout_unavailable")
 }

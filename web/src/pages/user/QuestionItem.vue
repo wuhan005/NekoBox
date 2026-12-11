@@ -28,7 +28,7 @@
             </a>
           </li>
         </ul>
-        <p v-if="profile" class="uk-text-small uk-text-right uk-text-muted">-来自@{{ profile.name }}的回答</p>
+        <p v-if="profile" class="uk-text-small uk-text-right uk-text-muted">{{ t('question.answerFrom', {name: profile.name}) }}</p>
       </div>
 
       <div class="uk-card-footer">
@@ -36,30 +36,30 @@
           <div class="uk-float-right">
             <button type="button" class="uk-button uk-button-default uk-button-small"
                     :disabled="isSettingVisible || isSubmitting" @click="handleSetVisible">
-              设为{{ question.isPrivate ? '公开' : '私密' }}
+              {{ question.isPrivate ? t('question.setPublic') : t('question.setPrivate') }}
             </button>
           </div>
 
-          <a class="uk-button uk-button-danger uk-button-small" href="#">删除提问</a>
+          <a class="uk-button uk-button-danger uk-button-small" href="#">{{ t('question.deleteButton') }}</a>
           <div class="uk-dropbar uk-card-default" uk-drop="mode: click">
-            <h3 class="uk-card-title">危险！</h3>
-            <p>你确定要删除这个提问吗？<br/>该操作不可恢复，请谨慎操作。</p>
-            <button type="button" class="uk-button uk-button-danger" @click="handleDelete">确认删除</button>
+            <h3 class="uk-card-title">{{ t('question.dangerTitle') }}</h3>
+            <p>{{ t('question.deleteConfirmLine1') }}<br/>{{ t('question.deleteConfirmLine2') }}</p>
+            <button type="button" class="uk-button uk-button-danger" @click="handleDelete">{{ t('question.confirmDelete') }}</button>
           </div>
 
-          <h5 class="uk-text-center">回答问题</h5>
+          <h5 class="uk-text-center">{{ t('question.answerHeading') }}</h5>
           <Form @submit="handleAnswer">
             <div class="uk-margin uk-text-center">
               <textarea v-model="answerQuestionForm.answer"
                         name="answer" class="uk-textarea" rows="5" maxlength="1000"
-                        placeholder="在此处撰写你的回答...">
+                        :placeholder="t('question.answerPlaceholder')">
               </textarea>
 
               <div class="upload-toolbar">
                 <div class="uk-form-custom">
                   <a href="#" class="uk-icon-link" uk-icon="image" style="margin-left: 10px"></a>
                   <span style="font-size: 12px; margin-left: 5px">
-                      {{ answerQuestionForm.images.length === 0 ? '添加图片' : answerQuestionForm.images[0].name }}
+                      {{ answerQuestionForm.images.length === 0 ? t('common.addImage') : answerQuestionForm.images[0].name }}
                     </span>
                   <input ref="imageUploader" name="images" type="file" accept="image/*" @change="handleSelectImage">
                 </div>
@@ -69,22 +69,20 @@
             </div>
 
             <div v-if="question.hasReplyEmail" class="uk-alert-warning uk-text-small" uk-alert>
-              <p>提问人留下了自己的电子邮箱，在你第一次回复该问题后，提问人将会收到一封邮件通知。</p>
+              <p>{{ t('question.replyEmailNotice') }}</p>
             </div>
 
             <div class="uk-margin uk-text-center">
               <button type="submit" class="uk-button uk-button-primary" :disabled="isSubmitting || isSettingVisible">
-                <span v-if="isSubmitting">提交中...</span>
-                <span v-else>
-                  <span v-if="question.answer">更新</span>回答
-                </span>
+                <span v-if="isSubmitting">{{ t('common.submitting') }}</span>
+                <span v-else>{{ question.answer ? t('question.updateAnswer') : t('question.publishAnswer') }}</span>
               </button>
             </div>
           </Form>
         </div>
 
         <div v-else-if="!isLoading && question.id && profile">
-          <h5 class="uk-text-center">再问点别的问题？</h5>
+          <h5 class="uk-text-center">{{ t('question.askMoreHeading') }}</h5>
           <NewQuestion
               :page-profile-domain="profile.domain"
               :harassment-setting="profile.harassmentSetting"
@@ -93,12 +91,12 @@
         <Skeleton v-else-if="isLoading || isInitalLoading" :count="3"></Skeleton>
 
         <div v-if="!isLoading && !question.id" class="uk-alert uk-alert-danger" role="alert">
-          问题加载失败，请重试。
-          <button type="button" class="uk-button uk-button-default" @click="fetchQuestion">重新加载问题</button>
+          {{ t('question.loadQuestionFailed') }}
+          <button type="button" class="uk-button uk-button-default" @click="fetchQuestion">{{ t('question.reloadQuestion') }}</button>
         </div>
         <div v-if="!isInitalLoading && !profile" class="uk-alert uk-alert-danger" role="alert">
-          箱主资料加载失败，请重试。
-          <button type="button" class="uk-button uk-button-default" @click="fetchProfile">重新加载箱主资料</button>
+          {{ t('question.loadOwnerFailed') }}
+          <button type="button" class="uk-button uk-button-default" @click="fetchProfile">{{ t('question.reloadOwner') }}</button>
         </div>
 
         <hr class="uk-divider-icon">
@@ -115,6 +113,7 @@
 
 <script setup lang="ts">
 import {ref, onMounted, onUnmounted, watch} from "vue";
+import {useI18n} from "vue-i18n";
 import PageQuestions from "@/components/PageQuestions.vue";
 import {api} from "@/api/client.ts";
 import type {PageQuestion, UserProfile} from "@/api/api.ts";
@@ -126,6 +125,7 @@ import {ToastSuccess} from "@/utils/notify.ts";
 import {Form} from "vee-validate";
 import {Skeleton} from "vue-loading-skeleton";
 
+const {t} = useI18n()
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()

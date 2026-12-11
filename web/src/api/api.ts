@@ -67,6 +67,11 @@ export interface HarassmentSettings {
   harassmentSettingType: "none" | "register_only";
 }
 
+export interface LanguageSettings {
+  /** Language is absent if no language is stored. */
+  language?: "zh-CN" | "en" | "ja" | "ko";
+}
+
 export interface MineBoxSettings {
   avatarURL: string;
   backgroundURL: string;
@@ -172,6 +177,7 @@ export interface SignInResp {
 
 export interface SignInUserProfile {
   domain: string;
+  language?: "zh-CN" | "en" | "ja" | "ko";
   name: string;
   uid: string;
 }
@@ -217,6 +223,10 @@ export interface UpdateHarassmentSettings {
   blockWords: string;
   /** HarassmentSettingType falls back to none if it is unknown. */
   harassmentSettingType: "none" | "register_only";
+}
+
+export interface UpdateLanguageSettings {
+  language: "zh-CN" | "en" | "ja" | "ko";
 }
 
 export interface UpdateProfile {
@@ -317,6 +327,10 @@ export type ExportMineDataData = File;
 export type GetMineHarassmentSettingsData = HarassmentSettings;
 
 export type UpdateMineHarassmentSettingsData = string;
+
+export type GetMineLanguageSettingsData = LanguageSettings;
+
+export type UpdateMineLanguageSettingsData = string;
 
 export type GetMineProfileData = MineProfile;
 
@@ -947,6 +961,47 @@ export class Api<
     ) =>
       this.request<UpdateMineHarassmentSettingsData, string>({
         path: `/mine/settings/harassment`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Settings
+     * @name GetMineLanguageSettings
+     * @summary Get the language preference of the signed-in user
+     * @request GET:/mine/settings/language
+     * @secure
+     */
+    getMineLanguageSettings: (params: RequestParams = {}) =>
+      this.request<GetMineLanguageSettingsData, string>({
+        path: `/mine/settings/language`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Settings
+     * @name UpdateMineLanguageSettings
+     * @summary Update the language preference of the signed-in user
+     * @request PUT:/mine/settings/language
+     * @secure
+     */
+    updateMineLanguageSettings: (
+      data: UpdateLanguageSettings,
+      params: RequestParams = {},
+    ) =>
+      this.request<UpdateMineLanguageSettingsData, string>({
+        path: `/mine/settings/language`,
         method: "PUT",
         body: data,
         secure: true,

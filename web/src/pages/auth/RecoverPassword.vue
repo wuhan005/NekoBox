@@ -1,26 +1,26 @@
 <template>
   <Form @submit="handleRecoverPassword">
     <fieldset class="uk-fieldset">
-      <legend class="uk-legend">重置密码</legend>
+      <legend class="uk-legend">{{ t('auth.resetPasswordTitle') }}</legend>
       <div class="uk-margin">
-        {{ name }}，您正在重置您的密码：
+        {{ t('auth.resetPasswordPrompt', {name}) }}
       </div>
       <div class="uk-margin">
-        <label class="uk-form-label" for="newPassword">新密码</label>
+        <label class="uk-form-label" for="newPassword">{{ t('fields.newPassword') }}</label>
         <Field v-model="recoverPasswordForm.newPassword" name="newPassword" class="uk-input" type="password"
                rules="required|min:8|max:30"
-               label="新密码"/>
+               :label="t('fields.newPassword')"/>
         <ErrorMessage class="field-error-message" name="newPassword"/>
       </div>
       <div class="uk-margin">
-        <label class="uk-form-label" for="repeatPassword">确认密码</label>
+        <label class="uk-form-label" for="repeatPassword">{{ t('fields.repeatPassword') }}</label>
         <Field v-model="recoverPasswordForm.repeatPassword" name="repeatPassword" class="uk-input" type="password"
                rules="required|confirmed:@newPassword"
-               label="确认密码"/>
+               :label="t('fields.repeatPassword')"/>
         <ErrorMessage class="field-error-message" name="repeatPassword"/>
       </div>
       <div class="uk-margin">
-        <button type="submit" class="uk-button uk-button-primary">重置密码</button>
+        <button type="submit" class="uk-button uk-button-primary">{{ t('auth.resetPasswordButton') }}</button>
       </div>
     </fieldset>
   </Form>
@@ -28,6 +28,7 @@
 
 <script setup lang="ts">
 import {ref, onMounted} from 'vue'
+import {useI18n} from 'vue-i18n'
 import {ErrorMessage, Field, Form} from "vee-validate";
 import {useRoute, useRouter} from "vue-router";
 import {api} from "@/api/client.ts";
@@ -35,6 +36,7 @@ import type {RecoverPassword} from "@/api/api.ts";
 import {ToastSuccess} from "@/utils/notify.ts";
 
 const route = useRoute()
+const {t} = useI18n()
 const router = useRouter()
 const name = ref<string>('')
 const code = ref<string>(route.query.code as string || '')

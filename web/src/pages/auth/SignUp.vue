@@ -1,42 +1,41 @@
 <template>
   <Form @submit="handleSignUp">
     <fieldset class="uk-fieldset">
-      <legend class="uk-legend">新用户注册</legend>
+      <legend class="uk-legend">{{ t('auth.signUpTitle') }}</legend>
 
       <div class="uk-margin">
-        <label class="uk-form-label" for="email">电子邮箱地址</label>
+        <label class="uk-form-label" for="email">{{ t('fields.emailAddress') }}</label>
         <Field v-model="signUpForm.email" name="email" class="uk-input" type="text" rules="required|email"
-               label="电子邮箱"/>
+               :label="t('fields.email')"/>
         <ErrorMessage class="field-error-message" name="email"/>
       </div>
       <div class="uk-margin">
-        <label class="uk-form-label" for="domain">个性域名 (你的问答箱网址将会是：
-          <code>{{ externalURL }}/@{{ signUpForm.domain }}</code>)</label>
+        <label class="uk-form-label" for="domain">{{ t('auth.domainPrefix') }}<code>{{ externalURL }}/@{{ signUpForm.domain }}</code>{{ t('auth.domainSuffix') }}</label>
         <Field v-model="signUpForm.domain" name="domain" class="uk-input" type="text"
-               rules="required|alpha_dash|min:3|max:20" label="个性域名"/>
+               rules="required|alpha_dash|min:3|max:20" :label="t('fields.domain')"/>
         <ErrorMessage class="field-error-message" name="domain"/>
       </div>
       <div class="uk-margin">
-        <label class="uk-form-label" for="name">昵称</label>
-        <Field v-model="signUpForm.name" name="name" class="uk-input" type="text" rules="required|max:20" label="昵称"/>
+        <label class="uk-form-label" for="name">{{ t('fields.name') }}</label>
+        <Field v-model="signUpForm.name" name="name" class="uk-input" type="text" rules="required|max:20" :label="t('fields.name')"/>
         <ErrorMessage class="field-error-message" name="name"/>
       </div>
       <div class="uk-margin">
-        <label class="uk-form-label" for="password">密码</label>
+        <label class="uk-form-label" for="password">{{ t('fields.password') }}</label>
         <Field v-model="signUpForm.password" type="password" name="password" class="uk-input"
-               rules="required|min:8|max:30" label="密码"/>
+               rules="required|min:8|max:30" :label="t('fields.password')"/>
         <ErrorMessage class="field-error-message" name="password"/>
       </div>
       <div class="uk-margin">
-        <label class="uk-form-label" for="repeatPassword">确认密码</label>
+        <label class="uk-form-label" for="repeatPassword">{{ t('fields.repeatPassword') }}</label>
         <Field v-model="signUpForm.repeatPassword" type="password" name="repeatPassword" class="uk-input"
-               rules="required|confirmed:@password" label="确认密码"/>
+               rules="required|confirmed:@password" :label="t('fields.repeatPassword')"/>
         <ErrorMessage class="field-error-message" name="repeatPassword"/>
       </div>
 
       <div class="uk-margin">
         <button type="submit" class="uk-button uk-button-primary" :disabled="isLoading || !captchaReady">
-          {{ isLoading ? '注册中...' : (captchaReady ? '注册' : '加载中...') }}
+          {{ isLoading ? t('auth.signingUp') : (captchaReady ? t('auth.signUpButton') : t('common.loading')) }}
         </button>
       </div>
     </fieldset>
@@ -47,6 +46,7 @@
 
 <script setup lang="ts">
 import {computed, ref} from 'vue'
+import {useI18n} from 'vue-i18n'
 import {Form, Field, ErrorMessage} from 'vee-validate';
 import {api} from "@/api/client.ts";
 import type {SignUp} from "@/api/api.ts";
@@ -55,6 +55,7 @@ import {useRouter} from "vue-router";
 import {externalURL} from "@/utils/config.ts";
 import Captcha from "@/components/Captcha.vue";
 
+const {t} = useI18n()
 const router = useRouter()
 
 const captchaRef = ref<InstanceType<typeof Captcha> | null>(null)
@@ -73,7 +74,7 @@ const signUpForm = ref<SignUp>({
 const handleSignUp = async () => {
   if (isLoading.value || !captchaReady.value) return
   if (!captchaRef.value) {
-    ToastError('验证码加载失败，请刷新页面重试')
+    ToastError(t('captcha.loadFailedRefresh'))
     return
   }
 
@@ -82,11 +83,11 @@ const handleSignUp = async () => {
     try {
       signUpForm.value.captcha = await captchaRef.value.acquire('sign_up')
     } catch {
-      ToastError('验证码校验未完成，请重试')
+      ToastError(t('captcha.incomplete'))
       return
     }
     if (!signUpForm.value.captcha.trim()) {
-      ToastError('验证码获取失败，请稍后再试（可能是提交过于频繁）')
+      ToastError(t('captcha.acquireFailed'))
       return
     }
     const {data} = await api.auth.signUp(signUpForm.value)

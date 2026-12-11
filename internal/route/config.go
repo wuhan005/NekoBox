@@ -51,7 +51,7 @@ func (*ConfigHandler) Get(ctx context.Context, v captcha.Verifier) error {
 
 	appVersion := ctx.Query("appVersion")
 	if appVersion != "" && !settings.ValidAppVersion(appVersion) {
-		return ctx.Error(http.StatusBadRequest, "appVersion 必须为 va.b.c 格式")
+		return ctx.Error(http.StatusBadRequest, "config::invalid_app_version")
 	}
 
 	update, err := settings.GetAppUpdate(ctx.Request().Context())

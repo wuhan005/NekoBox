@@ -21,6 +21,7 @@ import (
 	"github.com/wuhan005/NekoBox/internal/db"
 	"github.com/wuhan005/NekoBox/internal/dbutil"
 	"github.com/wuhan005/NekoBox/internal/form"
+	"github.com/wuhan005/NekoBox/internal/i18n"
 	"github.com/wuhan005/NekoBox/internal/mail"
 	"github.com/wuhan005/NekoBox/internal/response"
 	"github.com/wuhan005/NekoBox/internal/security/censor"
@@ -176,14 +177,14 @@ func (*MineHandler) Questioner(ctx context.Context) error {
 	question, err := db.Questions.GetByID(ctx.Request().Context(), questionID)
 	if err != nil {
 		if errors.Is(err, db.ErrQuestionNotExist) {
-			return ctx.Error(http.StatusNotFound, "提问不存在")
+			return ctx.Error(http.StatusNotFound, "user::question_not_found")
 		}
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to get question")
 		return ctx.ServerError()
 	}
 
 	if question.UserID != ctx.User.ID {
-		return ctx.Error(http.StatusNotFound, "提问不存在")
+		return ctx.Error(http.StatusNotFound, "user::question_not_found")
 	}
 
 	ctx.Map(question)
@@ -215,8 +216,7 @@ func (h *MineHandler) AnswerQuestion(ctx context.Context, question *db.Question,
 	if err != nil {
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to censor text")
 	} else if !censorResponse.Pass {
-		errorMessage := censorResponse.ErrorMessage()
-		return ctx.Error(http.StatusBadRequest, "%s", errorMessage)
+		return ctx.ErrorMessage(http.StatusBadRequest, censorResponse.ErrorMessage(ctx.Locale()))
 	}
 
 	// Upload image if exists.
@@ -229,10 +229,10 @@ func (h *MineHandler) AnswerQuestion(ctx context.Context, question *db.Question,
 		})
 		if err != nil {
 			if errors.Is(err, ErrUploadImageSizeTooLarge) {
-				return ctx.Error(http.StatusBadRequest, "图片文件大小不能大于 5Mb")
+				return ctx.Error(http.StatusBadRequest, "user::image_too_large")
 			} else {
 				logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload image")
-				return ctx.Error(http.StatusInternalServerError, "上传图片失败，请重试")
+				return ctx.Error(http.StatusInternalServerError, "user::image_upload_failed")
 			}
 		}
 	}
@@ -270,12 +270,12 @@ func (h *MineHandler) AnswerQuestion(ctx context.Context, question *db.Question,
 		h.notifications.Add(1)
 		go func() {
 			defer h.notifications.Done()
-			if err := mail.SendNewAnswerMail(question.ReceiveReplyEmail, domain, question.ID, question.IsPrivate, question.Token, question.Content, f.Answer); err != nil {
+			if err := mail.SendNewAnswerMail(question.ReceiveReplyEmail, question.ReceiveReplyLanguage, domain, question.ID, question.IsPrivate, question.Token, question.Content, f.Answer); err != nil {
 				logrus.WithContext(requestCtx).WithError(err).Error("Failed to send receive reply mail to questioner")
 			}
 		}()
 	}
-	return ctx.Success("提问回复成功")
+	return ctx.SuccessMessage("mine::answer_success")
 }
 
 // DeleteQuestion
@@ -295,7 +295,7 @@ func (*MineHandler) DeleteQuestion(ctx context.Context, question *db.Question) e
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to delete question")
 		return ctx.ServerError()
 	}
-	return ctx.Success("提问删除成功")
+	return ctx.SuccessMessage("mine::delete_success")
 }
 
 // SetQuestionVisible
@@ -319,14 +319,14 @@ func (*MineHandler) SetQuestionVisible(ctx context.Context, question *db.Questio
 			logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to set question public")
 			return ctx.ServerError()
 		}
-		return ctx.Success("提问已设为公开")
+		return ctx.SuccessMessage("mine::set_public_success")
 
 	} else {
 		if err := db.Questions.SetPrivate(ctx.Request().Context(), question.ID); err != nil {
 			logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to set question private")
 			return ctx.ServerError()
 		}
-		return ctx.Success("提问已设为私密")
+		return ctx.SuccessMessage("mine::set_private_success")
 	}
 }
 
@@ -383,7 +383,7 @@ func (*MineHandler) UpdateProfileSettings(ctx context.Context, sess session.Sess
 		return nil
 	}); err != nil {
 		if errors.Is(err, db.ErrBadCredential) {
-			return ctx.Error(http.StatusBadRequest, "旧密码输入错误")
+			return ctx.Error(http.StatusBadRequest, "mine::wrong_old_password")
 		} else {
 			logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to update profile")
 			return ctx.ServerError()
@@ -393,7 +393,7 @@ func (*MineHandler) UpdateProfileSettings(ctx context.Context, sess session.Sess
 	if passwordChangedUser != nil {
 		context.SignInSession(sess, passwordChangedUser)
 	}
-	return ctx.Success("个人信息更新成功")
+	return ctx.SuccessMessage("mine::profile_updated")
 }
 
 // BoxSettings
@@ -440,7 +440,7 @@ func (*MineHandler) UpdateBoxSettings(ctx context.Context, f form.UpdateBoxSetti
 	switch notifyType {
 	case db.NotifyTypeEmail, db.NotifyTypeNone:
 	default:
-		return ctx.Error(http.StatusBadRequest, "未知的通知类型")
+		return ctx.Error(http.StatusBadRequest, "mine::unknown_notify_type")
 	}
 
 	var avatarURL string
@@ -451,10 +451,10 @@ func (*MineHandler) UpdateBoxSettings(ctx context.Context, f form.UpdateBoxSetti
 		})
 		if err != nil {
 			if errors.Is(err, ErrUploadImageSizeTooLarge) {
-				return ctx.Error(http.StatusBadRequest, "头像文件大小不能大于 5Mb")
+				return ctx.Error(http.StatusBadRequest, "mine::avatar_too_large")
 			} else {
 				logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload avatar")
-				return ctx.Error(http.StatusInternalServerError, "上传头像失败，请重试")
+				return ctx.Error(http.StatusInternalServerError, "mine::avatar_upload_failed")
 			}
 		}
 		avatarURL = "https://" + conf.Upload.ImageBucketCDNHost + "/" + uploadAvatar.Key
@@ -468,10 +468,10 @@ func (*MineHandler) UpdateBoxSettings(ctx context.Context, f form.UpdateBoxSetti
 		})
 		if err != nil {
 			if errors.Is(err, ErrUploadImageSizeTooLarge) {
-				return ctx.Error(http.StatusBadRequest, "背景图文件大小不能大于 5Mb")
+				return ctx.Error(http.StatusBadRequest, "mine::background_too_large")
 			} else {
 				logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload background")
-				return ctx.Error(http.StatusInternalServerError, "上传背景图失败，请重试")
+				return ctx.Error(http.StatusInternalServerError, "mine::background_upload_failed")
 			}
 		}
 		backgroundURL = "https://" + conf.Upload.ImageBucketCDNHost + "/" + uploadBackground.Key
@@ -486,7 +486,7 @@ func (*MineHandler) UpdateBoxSettings(ctx context.Context, f form.UpdateBoxSetti
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to update box settings")
 		return ctx.ServerError()
 	}
-	return ctx.Success("提问箱设置更新成功")
+	return ctx.SuccessMessage("mine::box_settings_updated")
 }
 
 // HarassmentSettings
@@ -546,12 +546,12 @@ func (*MineHandler) UpdateHarassmentSettings(ctx context.Context, f form.UpdateH
 		wordSet[word] = struct{}{}
 
 		if len(word) > 10 {
-			return ctx.Error(http.StatusBadRequest, "屏蔽词长度不能超过 10 个字符：%s", word)
+			return ctx.Error(http.StatusBadRequest, "mine::block_word_too_long", word)
 		}
 		words = append(words, word)
 	}
 	if len(words) > 10 {
-		return ctx.Error(http.StatusBadRequest, "屏蔽词不能超过 10 个")
+		return ctx.Error(http.StatusBadRequest, "mine::too_many_block_words")
 	}
 
 	if err := db.Users.UpdateHarassmentSetting(ctx.Request().Context(), user.ID, db.HarassmentSettingOptions{
@@ -561,7 +561,7 @@ func (*MineHandler) UpdateHarassmentSettings(ctx context.Context, f form.UpdateH
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to update harassment setting")
 		return ctx.ServerError()
 	}
-	return ctx.Success("防骚扰设置更新成功")
+	return ctx.SuccessMessage("mine::harassment_settings_updated")
 }
 
 // ThemeSettings
@@ -597,14 +597,54 @@ func (*MineHandler) UpdateThemeSettings(ctx context.Context, f form.UpdateThemeS
 	switch theme {
 	case db.ThemeAuto, db.ThemeLight, db.ThemeDark:
 	default:
-		return ctx.Error(http.StatusBadRequest, "未知的主题")
+		return ctx.Error(http.StatusBadRequest, "mine::unknown_theme")
 	}
 
 	if err := db.Users.SetTheme(ctx.Request().Context(), ctx.User.ID, theme); err != nil {
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to update theme")
 		return ctx.ServerError()
 	}
-	return ctx.Success("主题设置更新成功")
+	return ctx.SuccessMessage("mine::theme_settings_updated")
+}
+
+// LanguageSettings
+// @Summary Get the language preference of the signed-in user
+// @Tags Settings
+// @Produce json
+// @Success 200 {object} response.LanguageSettings
+// @Failure 401 {string} string "Not signed in"
+// @Security SessionToken
+// @ID getMineLanguageSettings
+// @Router /mine/settings/language [get]
+func (*MineHandler) LanguageSettings(ctx context.Context) error {
+	return ctx.Success(&response.LanguageSettings{
+		Language: ctx.User.Language,
+	})
+}
+
+// UpdateLanguageSettings
+// @Summary Update the language preference of the signed-in user
+// @Tags Settings
+// @Accept json
+// @Produce json
+// @Param data body form.UpdateLanguageSettings true "Language preference"
+// @Success 200 {string} string "Message of the language updated"
+// @Failure 400 {string} string "Invalid request body or unsupported language"
+// @Failure 401 {string} string "Not signed in"
+// @Failure 500 {string} string "Internal server error"
+// @Security SessionToken
+// @ID updateMineLanguageSettings
+// @Router /mine/settings/language [put]
+func (*MineHandler) UpdateLanguageSettings(ctx context.Context, f form.UpdateLanguageSettings) error {
+	if !i18n.IsSupported(f.Language) {
+		return ctx.Error(http.StatusBadRequest, "mine::unknown_language")
+	}
+
+	if err := db.Users.SetLanguage(ctx.Request().Context(), ctx.User.ID, f.Language); err != nil {
+		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to update language")
+		return ctx.ServerError()
+	}
+	return ctx.Success(i18n.LocaleOf(f.Language).Translate("mine::language_settings_updated"))
 }
 
 // ExportData
@@ -627,22 +667,22 @@ func (*MineHandler) ExportData(ctx context.Context) error {
 	})
 	if err != nil {
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to get questions")
-		return ctx.Error(http.StatusInternalServerError, "导出失败：获取问题信息失败")
+		return ctx.Error(http.StatusInternalServerError, "export::fetch_questions_failed")
 	}
 
-	f, err := createExportExcelFile(user, questions)
+	f, err := createExportExcelFile(ctx.Locale(), user, questions)
 	if err != nil {
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to create excel file")
-		return ctx.Error(http.StatusInternalServerError, "导出失败：创建Excel文件失败")
+		return ctx.Error(http.StatusInternalServerError, "export::create_file_failed")
 	}
 
-	fileName := fmt.Sprintf("NekoBox账号信息导出-%s-%s.xlsx", user.Domain, time.Now().Format("20060102150405"))
+	fileName := fmt.Sprintf("%s-%s-%s.xlsx", ctx.Tr("export::filename_prefix"), user.Domain, time.Now().Format("20060102150405"))
 	ctx.ResponseWriter().Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	ctx.ResponseWriter().Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.QueryEscape(fileName))
 
 	if err := f.Write(ctx.ResponseWriter()); err != nil {
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to write excel file")
-		return ctx.Error(http.StatusInternalServerError, "导出失败：写入Excel文件失败")
+		return ctx.Error(http.StatusInternalServerError, "export::write_file_failed")
 	}
 	return nil
 }
@@ -666,7 +706,7 @@ func (*MineHandler) Deactivate(ctx context.Context, session session.Session) err
 
 	session.Flush()
 
-	return ctx.Success("您的账号已停用，感谢您使用 NekoBox。期待未来还能再见 👋🏻")
+	return ctx.SuccessMessage("mine::deactivate_success")
 }
 
 func createXLSXStreamWriter(xlsx *excelize.File, sheet string, headers []string) (*excelize.StreamWriter, error) {
@@ -687,23 +727,27 @@ func createXLSXStreamWriter(xlsx *excelize.File, sheet string, headers []string)
 	return sw, nil
 }
 
-func createExportExcelFile(user *db.User, questions []*db.Question) (*excelize.File, error) {
+func createExportExcelFile(l i18n.Locale, user *db.User, questions []*db.Question) (*excelize.File, error) {
+	if l == nil {
+		l = i18n.LocaleOf(i18n.LangZhCN)
+	}
 	f := excelize.NewFile()
 
-	sw, err := createXLSXStreamWriter(f, "账号信息", nil)
+	accountSheet := l.Translate("export::sheet_account")
+	sw, err := createXLSXStreamWriter(f, accountSheet, nil)
 	if err != nil {
-		return nil, errors.Wrap(err, "create xlsx stream writer: 提问")
+		return nil, errors.Wrap(err, "create xlsx stream writer: account")
 	}
 	// Set personal information sheet.
 	personalData := [][]interface{}{
-		{"NekoBox 账号信息导出", fmt.Sprintf("导出时间 %s", time.Now().Format("2006-01-02 15:04:05"))},
-		{"电子邮箱", user.Email},
-		{"昵称", user.Name},
-		{"个性域名", user.Domain},
-		{"介绍", user.Intro},
-		{"头像 URL", user.Avatar},
-		{"背景图 URL", user.Background},
-		{"注册时间", user.CreatedAt},
+		{l.Translate("export::title"), l.Translate("export::exported_at", time.Now().Format("2006-01-02 15:04:05"))},
+		{l.Translate("export::field_email"), user.Email},
+		{l.Translate("export::field_name"), user.Name},
+		{l.Translate("export::field_domain"), user.Domain},
+		{l.Translate("export::field_intro"), user.Intro},
+		{l.Translate("export::field_avatar_url"), user.Avatar},
+		{l.Translate("export::field_background_url"), user.Background},
+		{l.Translate("export::field_created_at"), user.CreatedAt},
 	}
 	currentRow := 1
 	for _, row := range personalData {
@@ -716,9 +760,14 @@ func createExportExcelFile(user *db.User, questions []*db.Question) (*excelize.F
 	}
 
 	// Set questions sheet.
-	sw, err = createXLSXStreamWriter(f, "提问", []string{"提问时间", "问题", "回答"})
+	questionsSheet := l.Translate("export::sheet_questions")
+	sw, err = createXLSXStreamWriter(f, questionsSheet, []string{
+		l.Translate("export::col_asked_at"),
+		l.Translate("export::col_question"),
+		l.Translate("export::col_answer"),
+	})
 	if err != nil {
-		return nil, errors.Wrap(err, "create xlsx stream writer: 提问")
+		return nil, errors.Wrap(err, "create xlsx stream writer: questions")
 	}
 
 	currentRow = 2 // Include header row.
@@ -730,10 +779,10 @@ func createExportExcelFile(user *db.User, questions []*db.Question) (*excelize.F
 		currentRow++
 	}
 	if err := sw.Flush(); err != nil {
-		return nil, errors.Wrap(err, "flush personal data")
+		return nil, errors.Wrap(err, "flush questions data")
 	}
 
-	f.SetActiveSheet(f.GetSheetIndex("提问"))
+	f.SetActiveSheet(f.GetSheetIndex(questionsSheet))
 	f.DeleteSheet("Sheet1") // Delete default sheet.
 
 	return f, nil

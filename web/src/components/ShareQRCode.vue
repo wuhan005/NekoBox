@@ -9,21 +9,22 @@
             <img alt="avatar" class="avatar" :src="props.avatar"/>
           </div>
           <div class="desc">
-            {{ props.name }} 的提问箱
-            <p>扫一扫二维码 向我提问</p>
+            {{ t('profile.qrTitle', {name: props.name}) }}
+            <p>{{ t('profile.qrSubtitle') }}</p>
           </div>
         </div>
       </div>
-      <div class="uk-text-center uk-text-small uk-text-muted uk-margin-top">截图保存二维码</div>
+      <div class="uk-text-center uk-text-small uk-text-muted uk-margin-top">{{ t('profile.qrTip') }}</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import {defineProps} from 'vue';
-import {computed} from 'vue';
+import {computed, defineProps} from 'vue';
+import {useI18n} from 'vue-i18n';
 import {useQRCode} from '@vueuse/integrations/useQRCode'
 
+const {t} = useI18n()
 const props = defineProps({
   name: String,
   avatar: String,

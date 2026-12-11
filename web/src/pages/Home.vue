@@ -1,20 +1,19 @@
 <template>
   <div class="uk-card uk-card-default uk-card-body">
     <h1 class="uk-heading-small">NekoBox</h1>
-    <p>一个究极简洁的匿名问答箱。没有多余的社交元素，只是一问一答。不提醒，不打扰。你不需要下载
-      App，不需要绑定社交账号，甚至连邮箱都不需要是真的。（划掉</p>
+    <p>{{ t('home.tagline') }}</p>
     <br>
     <hr>
 
     <Skeleton :count="3" :loading="isLogLoading">
       <div>
-        <p class=uk-article-meta>开发日记 - {{ humanizeDate(log.date) }}</p>
+        <p class=uk-article-meta>{{ t('home.changeLogMeta', {date: humanizeDate(log.date)}) }}</p>
         <span class=uk-text-small v-html="log.content"></span>
       </div>
       <p class="uk-text-right uk-text-small">
         <a class="uk-link-text"
            :href="router.resolve({name: 'change-logs'}).href"
-           @click.prevent="handleViewChangeLogs">查看更多...</a>
+           @click.prevent="handleViewChangeLogs">{{ t('home.viewMore') }}</a>
       </p>
     </Skeleton>
   </div>
@@ -22,11 +21,13 @@
 
 <script setup lang="ts">
 import {ref, onMounted} from "vue";
+import {useI18n} from "vue-i18n";
 import {useRouter} from "vue-router";
 import {type ChangeLogItem, getChangeLogs} from "@/utils/feeds.ts";
 import {humanizeDate} from "@/utils/humanize.ts";
 import {Skeleton} from 'vue-loading-skeleton';
 
+const {t} = useI18n()
 const router = useRouter()
 const isLogLoading = ref<boolean>(true)
 const log = ref<ChangeLogItem>({

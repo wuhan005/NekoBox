@@ -123,6 +123,17 @@ definitions:
     - blockWords
     - harassmentSettingType
     type: object
+  LanguageSettings:
+    properties:
+      language:
+        description: Language is absent if no language is stored.
+        enum:
+        - zh-CN
+        - en
+        - ja
+        - ko
+        type: string
+    type: object
   MineBoxSettings:
     properties:
       avatarURL:
@@ -364,6 +375,13 @@ definitions:
     properties:
       domain:
         type: string
+      language:
+        enum:
+        - zh-CN
+        - en
+        - ja
+        - ko
+        type: string
       name:
         type: string
       uid:
@@ -465,6 +483,18 @@ definitions:
     required:
     - blockWords
     - harassmentSettingType
+    type: object
+  UpdateLanguageSettings:
+    properties:
+      language:
+        enum:
+        - zh-CN
+        - en
+        - ja
+        - ko
+        type: string
+    required:
+    - language
     type: object
   UpdateProfile:
     properties:
@@ -1198,6 +1228,60 @@ paths:
       security:
       - SessionToken: []
       summary: Update the harassment settings of the signed-in user
+      tags:
+      - Settings
+  /mine/settings/language:
+    get:
+      operationId: getMineLanguageSettings
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/LanguageSettings'
+        "401":
+          description: Not signed in
+          schema:
+            type: string
+      security:
+      - SessionToken: []
+      summary: Get the language preference of the signed-in user
+      tags:
+      - Settings
+    put:
+      consumes:
+      - application/json
+      operationId: updateMineLanguageSettings
+      parameters:
+      - description: Language preference
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateLanguageSettings'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Message of the language updated
+          schema:
+            type: string
+        "400":
+          description: Invalid request body or unsupported language
+          schema:
+            type: string
+        "401":
+          description: Not signed in
+          schema:
+            type: string
+        "500":
+          description: Internal server error
+          schema:
+            type: string
+      security:
+      - SessionToken: []
+      summary: Update the language preference of the signed-in user
       tags:
       - Settings
   /mine/settings/profile:

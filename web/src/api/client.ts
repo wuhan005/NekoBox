@@ -1,4 +1,5 @@
 import axios, {type AxiosResponse} from 'axios'
+import {currentLocale, t} from '@/i18n'
 import router from '@/router'
 import {useAuthStore} from '@/store'
 import {ToastError} from '@/utils/notify.ts'
@@ -49,6 +50,7 @@ api.instance.interceptors.request.use((config) => {
     if (authStore.isSignedIn) {
         config.headers.Authorization = `Token ${authStore.sessionID}`
     }
+    config.headers['Accept-Language'] = currentLocale()
     return config
 })
 
@@ -65,7 +67,7 @@ api.instance.interceptors.response.use(
     async (error: unknown) => {
         const silent = axios.isAxiosError(error) && error.config?.silent === true
         if (!axios.isAxiosError(error) || !error.response) {
-            if (!silent) ToastError('网络错误，请检查网络连接')
+            if (!silent) ToastError(t('common.networkError'))
             return Promise.reject(error)
         }
 
@@ -89,7 +91,7 @@ api.instance.interceptors.response.use(
         // which the user must be told about.
         const isGetRequest = (error.config?.method ?? '').toLowerCase() === 'get'
         if (error.response.status !== 404 || !isGetRequest) {
-            ToastError(await errorMessage(error.response.data) || '未知错误')
+            ToastError(await errorMessage(error.response.data) || t('common.unknownError'))
         }
         return Promise.reject(error)
     }

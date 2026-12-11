@@ -19,13 +19,15 @@
 
 <script setup lang="ts">
 import {computed} from "vue";
+import {useI18n} from "vue-i18n";
 import {useAppStore} from "@/store";
-import {normalizeThemePreference, setThemePreference, THEME_LABELS, THEME_PREFERENCES} from "@/utils/theme.ts";
+import {normalizeThemePreference, setThemePreference, THEME_PREFERENCES} from "@/utils/theme.ts";
 
+const {t} = useI18n()
 const appStore = useAppStore()
 
 const preference = computed(() => normalizeThemePreference(appStore.theme))
-const title = computed(() => `主题：${THEME_LABELS[preference.value]}（点击切换）`)
+const title = computed(() => t('theme.toggleTitle', {label: t(`theme.${preference.value}`)}))
 
 const handleToggle = () => {
   const index = THEME_PREFERENCES.indexOf(preference.value)

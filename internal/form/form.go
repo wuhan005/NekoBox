@@ -10,14 +10,35 @@ import (
 	"mime/multipart"
 	"net/http"
 	"reflect"
+	"strings"
 
 	"github.com/flamego/flamego"
 	"github.com/unknwon/com"
 	"github.com/wuhan005/govalid"
-	"golang.org/x/text/language"
 
 	"github.com/wuhan005/NekoBox/internal/context"
+	"github.com/wuhan005/NekoBox/internal/i18n"
 )
+
+// Validate checks v using its govalid tags and returns the first localized error message.
+func Validate(l i18n.Locale, v interface{}) (string, bool) {
+	if l == nil {
+		l = i18n.LocaleOf(i18n.LangZhCN)
+	}
+	errs, ok := govalid.Check(v, i18n.ValidLanguage(l))
+	if ok {
+		return "", true
+	}
+	err := errs[0]
+	msg := err.Error()
+	if err.FieldLabel == "" && strings.Contains(msg, "::") {
+		return l.Translate(msg), false
+	}
+	if err.FieldLabel != "" && strings.HasPrefix(msg, err.FieldLabel) {
+		msg = l.Translate(i18n.FieldLabelKey(err.FieldLabel)) + strings.TrimPrefix(msg, err.FieldLabel)
+	}
+	return msg, false
+}
 
 func Bind(model interface{}) flamego.Handler {
 	// Ensure not pointer.
@@ -31,24 +52,12 @@ func Bind(model interface{}) flamego.Handler {
 		if r.Body != nil {
 			defer func() { _ = r.Body.Close() }()
 			if err := json.NewDecoder(r.Body).Decode(obj.Interface()); err != nil {
-				return ctx.Error(http.StatusBadRequest, "表单解析失败")
+				return ctx.Error(http.StatusBadRequest, "common::invalid_form")
 			}
 		}
 
-		acceptLanguage := r.Header.Get("Accept-Language")
-		languageTags, _, _ := language.ParseAcceptLanguage(acceptLanguage)
-		languageTag := language.Chinese
-		if len(languageTags) > 0 {
-			languageTag = languageTags[0]
-		}
-
-		errors, ok := govalid.Check(obj.Interface(), languageTag)
-		if !ok {
-			var msg string
-			if len(errors) > 0 {
-				msg = errors[0].Error()
-			}
-			return ctx.Error(http.StatusBadRequest, "%s", msg)
+		if msg, ok := Validate(ctx.Locale(), obj.Interface()); !ok {
+			return ctx.ErrorMessage(http.StatusBadRequest, msg)
 		}
 
 		// Validation passed.
@@ -72,14 +81,14 @@ func BindMultipart(model interface{}) flamego.Handler {
 		switch contentType {
 		case "application/x-www-form-urlencoded", "":
 			if err := r.ParseForm(); err != nil {
-				return ctx.Error(http.StatusBadRequest, "表单解析失败")
+				return ctx.Error(http.StatusBadRequest, "common::invalid_form")
 			}
 		case "multipart/form-data":
 			if err := r.ParseMultipartForm(10 * 1 << 20); err != nil { // 10 MiB
-				return ctx.Error(http.StatusBadRequest, "表单解析失败")
+				return ctx.Error(http.StatusBadRequest, "common::invalid_form")
 			}
 		default:
-			return ctx.Error(http.StatusBadRequest, "不支持的 Content-Type")
+			return ctx.Error(http.StatusBadRequest, "common::unsupported_content_type")
 		}
 
 		// Bind the form data to the given struct.
@@ -139,20 +148,8 @@ func BindMultipart(model interface{}) flamego.Handler {
 			}
 		}
 
-		acceptLanguage := r.Header.Get("Accept-Language")
-		languageTags, _, _ := language.ParseAcceptLanguage(acceptLanguage)
-		languageTag := language.Chinese
-		if len(languageTags) > 0 {
-			languageTag = languageTags[0]
-		}
-
-		errors, ok := govalid.Check(obj.Interface(), languageTag)
-		if !ok {
-			var msg string
-			if len(errors) > 0 {
-				msg = errors[0].Error()
-			}
-			return ctx.Error(http.StatusBadRequest, "%s", msg)
+		if msg, ok := Validate(ctx.Locale(), obj.Interface()); !ok {
+			return ctx.ErrorMessage(http.StatusBadRequest, msg)
 		}
 
 		// Validation passed.
