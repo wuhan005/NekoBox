@@ -193,7 +193,7 @@ func TestQuestionImages(t *testing.T) {
 	// Fail after the answer and image rows have been written but before the new links are saved.
 	require.NoError(t, database.Callback().Create().Before("gorm:create").Register("test:fail_image_links", func(tx *gorm.DB) {
 		if tx.Statement.Table == "upload_image_questions" {
-			tx.AddError(errors.New("failed to bind images"))
+			_ = tx.AddError(errors.New("failed to bind images"))
 		}
 	}))
 	send(owner, answerPath, "rollback", 500, "one.png", "two.png")

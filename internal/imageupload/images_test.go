@@ -16,6 +16,7 @@ import (
 
 	"github.com/wuhan005/NekoBox/internal/conf"
 	"github.com/wuhan005/NekoBox/internal/db"
+	"github.com/wuhan005/NekoBox/internal/storage"
 )
 
 type unavailableFeatures struct {
@@ -58,20 +59,59 @@ func (s *profileImages) Create(_ context.Context, opts db.CreateUploadImageOptio
 	return &db.UploadImage{Key: opts.Key}, s.err
 }
 
-func TestProfileImage(t *testing.T) {
-	config, images := conf.Upload, db.UploadImages
-	t.Cleanup(func() { conf.Upload, db.UploadImages = config, images })
-	store := &profileImages{}
-	db.UploadImages = store
-	requests := make(chan string, 4)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests <- r.Method + " " + r.URL.Path
-		w.WriteHeader(http.StatusOK)
-	}))
+func setupImageStorage(t *testing.T, handler http.HandlerFunc) {
+	t.Helper()
+	config := conf.Upload
+	t.Cleanup(func() { conf.Upload = config })
+	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	conf.Upload.ImageEndpoint, conf.Upload.ImageBucket = server.URL, "images"
 	conf.Upload.ImageAccessID, conf.Upload.ImageAccessSecret = "test", "test"
 	conf.Upload.ImageBucketCDNHost = "cdn.example.test"
+}
+
+func TestDiscardDoesNotBlockOtherDeletes(t *testing.T) {
+	requests := make(chan string, 2)
+	second := make(chan struct{})
+	setupImageStorage(t, func(w http.ResponseWriter, r *http.Request) {
+		requests <- r.Method + " " + r.URL.Path
+		switch r.URL.Path {
+		case "/images/first.png":
+			select {
+			case <-second:
+			case <-time.After(2 * time.Second):
+				t.Error("the first DELETE blocked the second")
+			}
+		case "/images/second.png":
+			close(second)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	uploader, err := storage.NewImageUploader(t.Context())
+	require.NoError(t, err)
+	batch := Batch{
+		uploader: uploader,
+		files:    []db.CreateUploadImageOptions{{Key: "first.png"}, {Key: "second.png"}},
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	batch.Discard(ctx)
+
+	require.Len(t, requests, 2)
+	require.ElementsMatch(t, []string{"DELETE /images/first.png", "DELETE /images/second.png"}, []string{<-requests, <-requests})
+}
+
+func TestProfileImage(t *testing.T) {
+	images := db.UploadImages
+	t.Cleanup(func() { db.UploadImages = images })
+	store := &profileImages{}
+	db.UploadImages = store
+	requests := make(chan string, 4)
+	setupImageStorage(t, func(w http.ResponseWriter, r *http.Request) {
+		requests <- r.Method + " " + r.URL.Path
+		w.WriteHeader(http.StatusOK)
+	})
 
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)

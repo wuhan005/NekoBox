@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"mime/multipart"
+	"sync"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -109,9 +110,15 @@ func (b *Batch) Save(ctx context.Context, store db.UploadImagesStore, typ db.Upl
 func (b *Batch) Discard(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+
+	// Start every delete before a slow object can exhaust the shared deadline.
+	var wg sync.WaitGroup
 	for _, file := range b.files {
-		if err := b.uploader.Delete(ctx, file.Key); err != nil {
-			logrus.WithContext(ctx).WithError(err).WithField("key", file.Key).Warn("Failed to discard uploaded image")
-		}
+		wg.Go(func() {
+			if err := b.uploader.Delete(ctx, file.Key); err != nil {
+				logrus.WithContext(ctx).WithError(err).WithField("key", file.Key).Warn("Failed to discard uploaded image")
+			}
+		})
 	}
+	wg.Wait()
 }
