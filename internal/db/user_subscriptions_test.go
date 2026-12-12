@@ -56,16 +56,19 @@ func TestSubscriptionPeriods(t *testing.T) {
 	require.WithinDuration(t, monthEnd, periods[1].StartsAt, 0)
 	require.WithinDuration(t, yearEnd, periods[1].EndsAt, 0)
 
-	badgeFeatures := map[string]any{AvatarBadgeFeature: datatypes.JSON("true")}
+	passFeatures := map[string]any{
+		AvatarBadgeFeature: datatypes.JSON("true"),
+		MaxImagesFeature:   datatypes.JSON("9"),
+	}
 	emptyFeatures := map[string]any{}
 	for _, tt := range []struct {
 		at   time.Time
 		want map[string]any
 	}{
 		{paid.Add(-time.Second), emptyFeatures},
-		{paid, badgeFeatures},
-		{monthEnd, badgeFeatures},
-		{yearEnd.Add(-time.Second), badgeFeatures},
+		{paid, passFeatures},
+		{monthEnd, passFeatures},
+		{yearEnd.Add(-time.Second), passFeatures},
 		{yearEnd, emptyFeatures},
 	} {
 		features, err := subscriptionFeatures.ListForUser(ctx, user.ID, tt.at)
@@ -84,7 +87,7 @@ func TestSubscriptionPeriods(t *testing.T) {
 	require.Len(t, plans, 2)
 	features, err := subscriptionFeatures.ListForUser(ctx, user.ID, paid)
 	require.NoError(t, err)
-	require.Equal(t, badgeFeatures, features)
+	require.Equal(t, passFeatures, features)
 
 	refunds := NewSubscriptionRefundsStore(database)
 	require.NoError(t, refunds.CreateIfNotExist(ctx, "ord_month"))
@@ -97,7 +100,20 @@ func TestSubscriptionPeriods(t *testing.T) {
 	require.Empty(t, features)
 	features, err = subscriptionFeatures.ListForUser(ctx, user.ID, monthEnd)
 	require.NoError(t, err)
-	require.Equal(t, badgeFeatures, features)
+	require.Equal(t, passFeatures, features)
+}
+
+func TestQuestionImageLimit(t *testing.T) {
+	require.Equal(t, 1, QuestionImageLimit(nil))
+	for _, tc := range []struct {
+		value string
+		want  int
+	}{
+		{"null", 1}, {"true", 1}, {"-1", 1}, {"2.5", 1}, {"3", 3}, {"99", 9},
+	} {
+		features := map[string]any{MaxImagesFeature: datatypes.JSON(tc.value)}
+		require.Equal(t, tc.want, QuestionImageLimit(features), tc.value)
+	}
 }
 
 func TestSubscriptionCanPurchase(t *testing.T) {

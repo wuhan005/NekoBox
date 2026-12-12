@@ -20,17 +20,7 @@
                 name="content" class="uk-textarea" rows="5" :placeholder="t('question.placeholder')"
                 maxlength="1000"></textarea>
 
-        <div class="upload-toolbar">
-          <div class="uk-form-custom">
-            <a href="#" class="uk-icon-link" uk-icon="image" style="margin-left: 10px"></a>
-            <span style="font-size: 12px; margin-left: 5px">
-            {{ postQuestionForm.images.length === 0 ? t('common.addImage') : postQuestionForm.images[0].name }}
-          </span>
-            <input ref="imageUploader" name="images" type="file" accept="image/*" @change="handleSelectImage">
-          </div>
-          <button v-if="postQuestionForm.images.length > 0" type="button" class="uk-icon-link" uk-icon="close"
-                  style="margin-left: 10px;" @click="handleRemoveSelectedImage"></button>
-        </div>
+        <QuestionImages v-model="postQuestionForm.images" :limit="imageLimit" :disabled="isLoading"/>
       </div>
 
       <div class="uk-margin uk-grid-small">
@@ -63,13 +53,14 @@
 </template>
 
 <script setup lang="ts">
-import {ref, computed, defineProps} from "vue";
+import {ref, computed} from "vue";
 import {useI18n} from "vue-i18n";
 import {useAppStore, useAuthStore} from "@/store";
 import {api} from "@/api/client.ts";
 import {Form} from "vee-validate";
 import {ToastError} from "@/utils/notify.ts";
 import {useRoute} from "vue-router";
+import QuestionImages from "@/components/QuestionImages.vue";
 import Captcha from "@/components/Captcha.vue";
 
 const {t} = useI18n()
@@ -86,6 +77,7 @@ const canPostQuestion = computed(() => {
 })
 
 const props = defineProps({
+  imageLimit: Number,
   harassmentSetting: {
     type: String,
     required: true
@@ -141,12 +133,11 @@ const handleSubmit = async () => {
       receiveReplyEmail: receiveReplyViaEmail.value ? receiveReplyEmail : '',
       isPrivate,
       captcha,
-      'images[]': images[0],
+      'images[]': images,
     })
     appStore.invalidateQuestions()
     successMessage.value = data
     successMessageVisible.value = true
-    if (imageUploader.value) imageUploader.value.value = ''
     receiveReplyViaEmail.value = false
     postQuestionForm.value = {content: '', receiveReplyEmail: '', images: [], isPrivate: false}
   } catch {
@@ -155,25 +146,4 @@ const handleSubmit = async () => {
     isLoading.value = false
   }
 }
-
-const imageUploader = ref<HTMLInputElement | null>(null)
-const handleSelectImage = (event: Event) => {
-  const target = event.target as HTMLInputElement
-  if (target.files && target.files.length > 0) {
-    postQuestionForm.value.images = Array.from(target.files)
-  } else {
-    postQuestionForm.value.images = []
-  }
-}
-
-const handleRemoveSelectedImage = () => {
-  if (imageUploader.value) {
-    imageUploader.value.value = ''
-  }
-  postQuestionForm.value.images = []
-}
 </script>
-
-<style scoped>
-
-</style>

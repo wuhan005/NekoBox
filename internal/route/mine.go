@@ -16,12 +16,12 @@ import (
 	"github.com/xuri/excelize/v2"
 	"gorm.io/gorm"
 
-	"github.com/wuhan005/NekoBox/internal/conf"
 	"github.com/wuhan005/NekoBox/internal/context"
 	"github.com/wuhan005/NekoBox/internal/db"
 	"github.com/wuhan005/NekoBox/internal/dbutil"
 	"github.com/wuhan005/NekoBox/internal/form"
 	"github.com/wuhan005/NekoBox/internal/i18n"
+	"github.com/wuhan005/NekoBox/internal/imageupload"
 	"github.com/wuhan005/NekoBox/internal/mail"
 	"github.com/wuhan005/NekoBox/internal/response"
 	"github.com/wuhan005/NekoBox/internal/security/censor"
@@ -199,7 +199,7 @@ func (*MineHandler) Questioner(ctx context.Context) error {
 // @Produce json
 // @Param questionID path int true "Question ID"
 // @Param answer formData string true "Answer, at most 1000 characters"
-// @Param images[] formData file false "Image of the answer, at most 5 MiB"
+// @Param images[] formData []file false "Up to viewerImageLimit images, 5 MiB each. New images replace all previous answer images. Omit to keep them." collectionFormat(multi)
 // @Success 200 {string} string "Message of the question answered"
 // @Failure 400 {string} string "Invalid form, the image is too large, or the answer is blocked"
 // @Failure 401 {string} string "Not signed in"
@@ -219,22 +219,9 @@ func (h *MineHandler) AnswerQuestion(ctx context.Context, question *db.Question,
 		return ctx.ErrorMessage(http.StatusBadRequest, censorResponse.ErrorMessage(ctx.Locale()))
 	}
 
-	// Upload image if exists.
-	var uploadImage *db.UploadImage
-	if len(f.Images) > 0 {
-		image := f.Images[0]
-		uploadImage, err = uploadImageFile(ctx, uploadImageFileOptions{
-			Image:          image,
-			UploaderUserID: ctx.User.ID,
-		})
-		if err != nil {
-			if errors.Is(err, ErrUploadImageSizeTooLarge) {
-				return ctx.Error(http.StatusBadRequest, "user::image_too_large")
-			} else {
-				logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload image")
-				return ctx.Error(http.StatusInternalServerError, "user::image_upload_failed")
-			}
-		}
+	images, err := imageupload.ForQuestion(ctx.Request().Context(), ctx.User.ID, f.Images)
+	if err != nil {
+		return questionImageError(ctx, err)
 	}
 
 	if err := tx.Transaction(func(tx *gorm.DB) error {
@@ -253,14 +240,9 @@ func (h *MineHandler) AnswerQuestion(ctx context.Context, question *db.Question,
 			}
 		}
 
-		if uploadImage != nil {
-			// Bind the uploaded image with the question.
-			if err := db.NewUploadImagesStore(tx).BindUploadImageWithQuestion(ctx.Request().Context(), uploadImage.ID, db.UploadImageQuestionTypeAnswer, question.ID); err != nil {
-				return errors.Wrap(err, "bind upload image with question")
-			}
-		}
-		return nil
+		return images.Save(ctx.Request().Context(), db.NewUploadImagesStore(tx), db.UploadImageQuestionTypeAnswer, question.ID)
 	}); err != nil {
+		images.Discard(ctx.Request().Context())
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to answer question")
 		return ctx.ServerError()
 	}
@@ -443,38 +425,28 @@ func (*MineHandler) UpdateBoxSettings(ctx context.Context, f form.UpdateBoxSetti
 		return ctx.Error(http.StatusBadRequest, "mine::unknown_notify_type")
 	}
 
-	var avatarURL string
+	var avatarURL, backgroundURL string
+	var err error
 	if f.Avatar != nil {
-		uploadAvatar, err := uploadImageFile(ctx, uploadImageFileOptions{
-			Image:          f.Avatar,
-			UploaderUserID: user.ID,
-		})
-		if err != nil {
-			if errors.Is(err, ErrUploadImageSizeTooLarge) {
-				return ctx.Error(http.StatusBadRequest, "mine::avatar_too_large")
-			} else {
-				logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload avatar")
-				return ctx.Error(http.StatusInternalServerError, "mine::avatar_upload_failed")
-			}
+		avatarURL, err = imageupload.ForProfile(ctx.Request().Context(), user.ID, f.Avatar)
+		if errors.Is(err, imageupload.ErrTooLarge) {
+			return ctx.Error(http.StatusBadRequest, "mine::avatar_too_large")
 		}
-		avatarURL = "https://" + conf.Upload.ImageBucketCDNHost + "/" + uploadAvatar.Key
+		if err != nil {
+			logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload avatar")
+			return ctx.Error(http.StatusInternalServerError, "mine::avatar_upload_failed")
+		}
 	}
 
-	var backgroundURL string
 	if f.Background != nil {
-		uploadBackground, err := uploadImageFile(ctx, uploadImageFileOptions{
-			Image:          f.Background,
-			UploaderUserID: ctx.User.ID,
-		})
-		if err != nil {
-			if errors.Is(err, ErrUploadImageSizeTooLarge) {
-				return ctx.Error(http.StatusBadRequest, "mine::background_too_large")
-			} else {
-				logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload background")
-				return ctx.Error(http.StatusInternalServerError, "mine::background_upload_failed")
-			}
+		backgroundURL, err = imageupload.ForProfile(ctx.Request().Context(), user.ID, f.Background)
+		if errors.Is(err, imageupload.ErrTooLarge) {
+			return ctx.Error(http.StatusBadRequest, "mine::background_too_large")
 		}
-		backgroundURL = "https://" + conf.Upload.ImageBucketCDNHost + "/" + uploadBackground.Key
+		if err != nil {
+			logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload background")
+			return ctx.Error(http.StatusInternalServerError, "mine::background_upload_failed")
+		}
 	}
 
 	if err := db.Users.Update(ctx.Request().Context(), user.ID, db.UpdateUserOptions{

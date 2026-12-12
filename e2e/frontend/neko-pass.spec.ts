@@ -58,7 +58,10 @@ test('Neko Pass sends visitors to sign in before checkout', async ({page, baseUR
 
 test('Neko Pass restores checkout after a failed request', async ({page, baseURL}) => {
     await mockFrontend({page, baseURL});
-    await mockPassPlan(page, [{period: 'month', enabled: true, priceCents: 990, currency: 'CNY'}]);
+    await mockPassPlan(page, [
+        {period: 'month', enabled: true, priceCents: 990, currency: 'CNY'},
+        {period: 'year', enabled: true, priceCents: 9900, currency: 'CNY'},
+    ]);
     const checkoutAPI = '**/api/subscription/checkout';
     const first = await holdNextRequest(page, checkoutAPI);
     const checkout = page.getByRole('button', {name: '开通 NekoPass'});
@@ -67,11 +70,15 @@ test('Neko Pass restores checkout after a failed request', async ({page, baseURL
     await page.goto('/pass');
     await checkout.click();
     await expect(loading).toBeDisabled();
+    const yearly = page.getByRole('button', {name: '年付'});
+    await expect(yearly).toBeDisabled();
+    await expect(page.getByRole('button', {name: '月付'})).toBeDisabled();
     const message = '暂时无法打开付款页面，请稍后再试';
     await (await first.request).fulfill({status: 502, json: {error: 502, msg: message}});
     await expect(page.getByText(message, {exact: true})).toBeVisible();
     await expect(page).toHaveURL('/pass');
     await expect(checkout).toBeEnabled();
+    await yearly.click();
 
     const retry = await holdNextRequest(page, checkoutAPI);
     const checkoutURL = 'https://checkout.creem.io/nekobox-retry';
@@ -80,9 +87,49 @@ test('Neko Pass restores checkout after a failed request', async ({page, baseURL
     const payment = page.waitForResponse(checkoutURL);
     await checkout.click();
     const request = await retry.request;
-    expect(request.request().postDataJSON()).toEqual({code: 'neko_pass', period: 'month'});
+    expect(request.request().postDataJSON()).toEqual({code: 'neko_pass', period: 'year'});
     await respond(request, {url: checkoutURL});
     expect((await payment).status()).toBe(204);
+});
+
+test('leaving Neko Pass cancels a pending checkout without redirecting or showing an error', async ({page, baseURL}) => {
+    await mockFrontend({page, baseURL});
+    await mockPassPlan(page, [{period: 'month', enabled: true, priceCents: 990, currency: 'CNY'}]);
+    const pending = await holdNextRequest(page, '**/api/subscription/checkout');
+    const checkoutURL = 'https://checkout.creem.io/obsolete';
+    let visited = false;
+    await page.route(checkoutURL, route => {
+        visited = true;
+        return route.fulfill({status: 204});
+    });
+
+    await page.goto('/pass');
+    await page.getByRole('button', {name: '开通 NekoPass'}).click();
+    const held = await pending.request;
+    await page.getByRole('navigation').getByText('设置', {exact: true}).click();
+    await expect(page.locator('#name')).toHaveValue('Alice');
+    await respond(held, {url: checkoutURL});
+    await page.waitForLoadState('networkidle');
+    expect(visited).toBe(false);
+    await expect(page).toHaveURL('/settings');
+    await expect(page.getByText('网络错误，请检查网络连接')).toHaveCount(0);
+});
+
+test('an expired session invalidates a pending checkout on the pass page', async ({page, baseURL}) => {
+    await mockFrontend({page, baseURL});
+    await mockPassPlan(page, [{period: 'month', enabled: true, priceCents: 990, currency: 'CNY'}]);
+    const sessionCheck = await holdNextRequest(page, '**/api/mine/settings/language');
+    const pending = await holdNextRequest(page, '**/api/subscription/checkout');
+    const checkoutURL = 'https://checkout.creem.io/expired';
+    await page.route(checkoutURL, route => route.fulfill({body: 'Expired checkout'}));
+    await page.goto('/pass');
+    await page.getByRole('button', {name: '开通 NekoPass'}).click();
+    const held = await pending.request;
+    await respond(await sessionCheck.request, null, 401);
+    await expect(page.getByRole('link', {name: '登录后开通'})).toBeVisible();
+    await respond(held, {url: checkoutURL});
+    await page.waitForLoadState('networkidle');
+    await expect(page).toHaveURL('/pass');
 });
 
 test('Neko Pass opens Creem checkout and shows the badge on an eligible profile', async ({page, baseURL}) => {
@@ -115,11 +162,13 @@ test('Neko Pass opens Creem checkout and shows the badge on an eligible profile'
     await page.goto('/pass?checkout=returned');
     await page.getByRole('link', {name: '查看我的提问箱'}).click();
     const badge = page.getByRole('img', {name: 'Neko Pass 会员'});
-    await expect(badge).toBeVisible();
-    await page.emulateMedia({colorScheme: 'light'});
-    await expect(badge).toHaveCSS('background-color', 'rgb(91, 63, 197)');
-    await page.emulateMedia({colorScheme: 'dark'});
-    await expect(badge).toHaveCSS('background-color', 'rgb(199, 183, 255)');
+    for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({colorScheme});
+        await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+        await expect(badge).toBeVisible();
+        await expect(badge).toHaveJSProperty('naturalWidth', 48);
+        await expect(badge).toHaveCSS('width', '30px');
+    }
 
     features = {avatar_badge: false, extra_feature: extraFeature};
     await page.reload();

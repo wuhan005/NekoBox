@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"slices"
+	"strconv"
 
 	"github.com/cockroachdb/errors"
 	"golang.org/x/text/currency"
@@ -96,12 +97,14 @@ func (db *subscriptions) SeedNekoPass(ctx context.Context) error {
 			if err := tx.Where("code = ? AND period = ?", plan.Code, plan.Period).Take(&saved).Error; err != nil {
 				return err
 			}
-			if err := NewSubscriptionFeaturesStore(tx).CreateIfNotExist(ctx, SubscriptionFeature{
-				SubscriptionID: saved.ID,
-				FeatureKey:     AvatarBadgeFeature,
-				Value:          datatypes.JSON("true"),
-			}); err != nil {
-				return err
+			features := NewSubscriptionFeaturesStore(tx)
+			for _, feature := range []SubscriptionFeature{
+				{SubscriptionID: saved.ID, FeatureKey: AvatarBadgeFeature, Value: datatypes.JSON("true")},
+				{SubscriptionID: saved.ID, FeatureKey: MaxImagesFeature, Value: datatypes.JSON(strconv.Itoa(MaxQuestionImages))},
+			} {
+				if err := features.CreateIfNotExist(ctx, feature); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

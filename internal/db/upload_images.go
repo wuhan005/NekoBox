@@ -18,7 +18,7 @@ var _ UploadImagesStore = (*uploadImages)(nil)
 
 type UploadImagesStore interface {
 	Create(ctx context.Context, opts CreateUploadImageOptions) (*UploadImage, error)
-	BindUploadImageWithQuestion(ctx context.Context, uploadImageID uint, typ UploadImageQuestionType, questionID uint) error
+	SaveQuestionImages(ctx context.Context, images []CreateUploadImageOptions, typ UploadImageQuestionType, questionID uint) error
 	GetByQuestionID(ctx context.Context, questionID uint) ([]*UploadImage, error)
 	GetByTypeQuestionID(ctx context.Context, typ UploadImageQuestionType, questionID uint) ([]*UploadImage, error)
 }
@@ -75,27 +75,28 @@ func (db *uploadImages) Create(ctx context.Context, opts CreateUploadImageOption
 	return image, nil
 }
 
-func (db *uploadImages) BindUploadImageWithQuestion(ctx context.Context, uploadImageID uint, typ UploadImageQuestionType, questionID uint) error {
-	uploadImageQuestion := &UploadImageQuestion{
-		Type:          typ,
-		UploadImageID: uploadImageID,
-		QuestionID:    questionID,
-	}
-
-	if err := db.Transaction(func(tx *gorm.DB) error {
-		// Unbind the question's previous image of the same type.
-		if err := tx.Where("type = ? AND question_id = ?", typ, questionID).Delete(&UploadImageQuestion{}).Error; err != nil {
-			return errors.Wrap(err, "unbind previous image with question")
-		}
-
-		if err := tx.Model(&UploadImageQuestion{}).WithContext(ctx).Create(uploadImageQuestion).Error; err != nil {
-			return errors.Wrap(err, "bind upload image with question")
-		}
+// SaveQuestionImages replaces only the submitted side of a question. A text-only
+// edit keeps the existing images. Image IDs follow the order of the multipart files.
+func (db *uploadImages) SaveQuestionImages(ctx context.Context, images []CreateUploadImageOptions, typ UploadImageQuestionType, questionID uint) error {
+	if len(images) == 0 {
 		return nil
-	}); err != nil {
-		return errors.Wrap(err, "transaction")
 	}
-	return nil
+
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		store := NewUploadImagesStore(tx)
+		links := make([]UploadImageQuestion, 0, len(images))
+		for _, opts := range images {
+			image, err := store.Create(ctx, opts)
+			if err != nil {
+				return errors.Wrap(err, "create question image")
+			}
+			links = append(links, UploadImageQuestion{Type: typ, UploadImageID: image.ID, QuestionID: questionID})
+		}
+		if err := tx.Where("type = ? AND question_id = ?", typ, questionID).Delete(&UploadImageQuestion{}).Error; err != nil {
+			return errors.Wrap(err, "unbind previous question images")
+		}
+		return errors.Wrap(tx.Create(&links).Error, "bind question images")
+	})
 }
 
 func (db *uploadImages) getBy(ctx context.Context, where string, args ...interface{}) ([]*UploadImage, error) {

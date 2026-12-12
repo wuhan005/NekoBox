@@ -1,22 +1,12 @@
 package route
 
 import (
-	"crypto/md5"
 	"fmt"
-	"io"
-	"mime/multipart"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/credentials"
-	"github.com/aws/aws-sdk-go-v2/feature/s3/manager"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/cockroachdb/errors"
 	"github.com/flamego/cache"
 	"github.com/samber/lo"
@@ -29,9 +19,11 @@ import (
 	"github.com/wuhan005/NekoBox/internal/db"
 	"github.com/wuhan005/NekoBox/internal/dbutil"
 	"github.com/wuhan005/NekoBox/internal/form"
+	"github.com/wuhan005/NekoBox/internal/imageupload"
 	"github.com/wuhan005/NekoBox/internal/mail"
 	"github.com/wuhan005/NekoBox/internal/response"
 	"github.com/wuhan005/NekoBox/internal/security/censor"
+	"github.com/wuhan005/NekoBox/internal/storage"
 )
 
 type UserHandler struct {
@@ -73,12 +65,25 @@ func (*UserHandler) OwnerRequired(ctx context.Context, pageUser *db.User) error 
 // @Router /users/{domain}/profile [get]
 func (*UserHandler) Profile(ctx context.Context, pageUser *db.User) error {
 	requestContext := ctx.Request().Context()
-	features, err := db.SubscriptionFeatures.ListForUser(requestContext, pageUser.ID, dbutil.Now())
+	now := dbutil.Now()
+	features, err := db.SubscriptionFeatures.ListForUser(requestContext, pageUser.ID, now)
 	if err != nil {
 		logrus.WithContext(requestContext).WithError(err).Error("Failed to list subscription features")
 		features = map[string]any{}
 	}
 
+	var viewerFeatures map[string]any
+	if ctx.IsSignedIn {
+		if ctx.User.ID == pageUser.ID {
+			viewerFeatures = features
+		} else {
+			viewerFeatures, err = db.SubscriptionFeatures.ListForUser(requestContext, ctx.User.ID, now)
+			if err != nil {
+				logrus.WithContext(requestContext).WithError(err).Error("Failed to list viewer features")
+			}
+		}
+	}
+	ctx.ResponseWriter().Header().Set("Cache-Control", "private, no-store")
 	return ctx.Success(&response.UserProfile{
 		UID:               pageUser.UID,
 		Name:              pageUser.Name,
@@ -88,6 +93,7 @@ func (*UserHandler) Profile(ctx context.Context, pageUser *db.User) error {
 		Intro:             pageUser.Intro,
 		HarassmentSetting: string(pageUser.EffectiveHarassmentSetting()),
 		Features:          features,
+		ViewerImageLimit:  db.QuestionImageLimit(viewerFeatures),
 	})
 }
 
@@ -160,7 +166,7 @@ func (*UserHandler) ListQuestions(ctx context.Context, pageUser *db.User) error 
 // @Param content formData string true "Content of the question, at most 1000 characters"
 // @Param receiveReplyEmail formData string false "Email to notify when the question is answered"
 // @Param isPrivate formData boolean false "Whether to keep the question private after it is answered"
-// @Param images[] formData file false "Image of the question, at most 5 MiB"
+// @Param images[] formData []file false "Up to viewerImageLimit images, 5 MiB each." collectionFormat(multi)
 // @Param captcha formData string true "Captcha token"
 // @Success 200 {string} string "Message with the HTML link to view the question privately"
 // @Failure 400 {string} string "Invalid form, captcha failed, signing in is required, or the content is blocked"
@@ -225,22 +231,9 @@ func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v cap
 		askerUserID = ctx.User.ID
 	}
 
-	// Upload image if exists.
-	var uploadImage *db.UploadImage
-	if len(f.Images) > 0 {
-		image := f.Images[0]
-		uploadImage, err = uploadImageFile(ctx, uploadImageFileOptions{
-			Image:          image,
-			UploaderUserID: askerUserID,
-		})
-		if err != nil {
-			if errors.Is(err, ErrUploadImageSizeTooLarge) {
-				return ctx.Error(http.StatusBadRequest, "user::image_too_large")
-			} else {
-				logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload image")
-				return ctx.Error(http.StatusInternalServerError, "user::image_upload_failed")
-			}
-		}
+	images, err := imageupload.ForQuestion(ctx.Request().Context(), askerUserID, f.Images)
+	if err != nil {
+		return questionImageError(ctx, err)
 	}
 
 	var receiveReplyLanguage string
@@ -275,14 +268,9 @@ func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v cap
 			}
 		}
 
-		if uploadImage != nil {
-			// Bind the uploaded image with the question.
-			if err := db.NewUploadImagesStore(tx).BindUploadImageWithQuestion(ctx.Request().Context(), uploadImage.ID, db.UploadImageQuestionTypeAsk, question.ID); err != nil {
-				return errors.Wrap(err, "bind upload image with question")
-			}
-		}
-		return nil
+		return images.Save(ctx.Request().Context(), db.NewUploadImagesStore(tx), db.UploadImageQuestionTypeAsk, question.ID)
 	}); err != nil {
+		images.Discard(ctx.Request().Context())
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to post question")
 		return ctx.ServerError()
 	}
@@ -303,75 +291,20 @@ func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v cap
 	return ctx.SuccessMessage("user::post_question_success", fmt.Sprintf(`<a href="%s" target="_blank">%[1]s</a>`, questionPrivateAbsURL))
 }
 
-type uploadImageFileOptions struct {
-	Image          *multipart.FileHeader
-	UploaderUserID uint
-}
-
-var ErrUploadImageSizeTooLarge = errors.New("image file size exceeds 5 MiB")
-
-func uploadImageFile(ctx context.Context, options uploadImageFileOptions) (*db.UploadImage, error) {
-	image := options.Image
-	fileName := image.Filename
-	fileExt := filepath.Ext(fileName)
-	fileSize := image.Size
-	if fileSize > 1024*1024*5 { // 5Mib
-		return nil, ErrUploadImageSizeTooLarge
+func questionImageError(ctx context.Context, err error) error {
+	var limit *imageupload.LimitError
+	switch {
+	case errors.As(err, &limit):
+		return ctx.Error(http.StatusBadRequest, "user::too_many_images", limit.Limit)
+	case errors.Is(err, imageupload.ErrTooLarge):
+		return ctx.Error(http.StatusBadRequest, "user::image_too_large")
+	case errors.Is(err, imageupload.ErrLimitUnavailable):
+		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to check image limit")
+		return ctx.ServerError()
+	default:
+		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload question images")
+		return ctx.Error(http.StatusInternalServerError, "user::image_upload_failed")
 	}
-
-	now := time.Now()
-	fileKey := fmt.Sprintf("%d/%d/%d%s", now.Year(), now.Month(), now.UnixNano(), fileExt)
-
-	uploadImageFile, err := image.Open()
-	if err != nil {
-		return nil, errors.Wrap(err, "open image")
-	}
-	defer func() { _ = uploadImageFile.Close() }()
-
-	hasher := md5.New()
-	reader := io.TeeReader(uploadImageFile, hasher)
-
-	r2Resolver := aws.EndpointResolverWithOptionsFunc(func(service, region string, options ...interface{}) (aws.Endpoint, error) {
-		return aws.Endpoint{
-			URL:               conf.Upload.ImageEndpoint,
-			HostnameImmutable: true,
-			Source:            aws.EndpointSourceCustom,
-		}, nil
-	})
-
-	cfg, err := config.LoadDefaultConfig(ctx.Request().Context(),
-		config.WithEndpointResolverWithOptions(r2Resolver),
-		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(conf.Upload.ImageAccessID, conf.Upload.ImageAccessSecret, "")),
-		config.WithRegion("auto"),
-	)
-	if err != nil {
-		return nil, errors.Wrap(err, "load config")
-	}
-
-	client := s3.NewFromConfig(cfg)
-	uploader := manager.NewUploader(client)
-	if _, err := uploader.Upload(ctx.Request().Context(), &s3.PutObjectInput{
-		Bucket:        aws.String(conf.Upload.ImageBucket),
-		Key:           aws.String(fileKey),
-		Body:          reader,
-		ContentLength: aws.Int64(fileSize),
-	}); err != nil {
-		return nil, errors.Wrap(err, "put object")
-	}
-
-	fileMd5 := fmt.Sprintf("%x", hasher.Sum(nil))
-
-	uploadImage, err := db.UploadImages.Create(ctx.Request().Context(), db.CreateUploadImageOptions{
-		UploaderUserID: options.UploaderUserID,
-		Name:           fileName,
-		FileSize:       fileSize,
-		Md5:            fileMd5,
-		Key:            fileKey,
-	})
-	if err != nil {
-		return nil, errors.Wrap(err, "create upload image")
-	}
-	return uploadImage, nil
 }
 
 // GetQuestion
@@ -417,7 +350,7 @@ func (*UserHandler) GetQuestion(ctx context.Context, pageUser *db.User) error {
 		return ctx.ServerError()
 	}
 	questionImageURLs := lo.Map(questionUploadImages, func(item *db.UploadImage, _ int) string {
-		return "https://" + conf.Upload.ImageBucketCDNHost + "/" + item.Key
+		return storage.ImageURL(item.Key)
 	})
 
 	answerUploadImages, err := db.UploadImages.GetByTypeQuestionID(ctx.Request().Context(), db.UploadImageQuestionTypeAnswer, questionID)
@@ -426,7 +359,7 @@ func (*UserHandler) GetQuestion(ctx context.Context, pageUser *db.User) error {
 		return ctx.ServerError()
 	}
 	answerImageURLs := lo.Map(answerUploadImages, func(item *db.UploadImage, _ int) string {
-		return "https://" + conf.Upload.ImageBucketCDNHost + "/" + item.Key
+		return storage.ImageURL(item.Key)
 	})
 
 	return ctx.Success(&response.PageQuestion{

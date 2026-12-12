@@ -65,6 +65,7 @@ api.instance.interceptors.response.use(
         return response.data as AxiosResponse
     },
     async (error: unknown) => {
+        if (axios.isCancel(error)) return Promise.reject(error)
         const silent = axios.isAxiosError(error) && error.config?.silent === true
         if (!axios.isAxiosError(error) || !error.response) {
             if (!silent) ToastError(t('common.networkError'))

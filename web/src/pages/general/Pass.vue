@@ -13,7 +13,8 @@
           <div v-if="prices.length > 1" class="uk-button-group">
             <button v-for="price in prices" :key="price.period" type="button" class="uk-button uk-button-small"
                     :class="price.period === passPrice?.period ? 'uk-button-primary' : 'uk-button-default'"
-                    :aria-pressed="price.period === passPrice?.period" @click="selectedPeriod = price.period">
+                    :aria-pressed="price.period === passPrice?.period" :disabled="checkoutLoading"
+                    @click="selectedPeriod = price.period">
               {{ periodLabels[price.period].tab }}
             </button>
           </div>
@@ -75,7 +76,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, ref} from 'vue'
+import {computed, onBeforeUnmount, onMounted, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {useRoute} from 'vue-router'
 import type {SubscriptionPlan, SubscriptionPrice} from '@/api/api.ts'
@@ -92,6 +93,8 @@ const route = useRoute()
 const pass = ref<SubscriptionPlan>()
 const passFailed = ref(false)
 const checkoutLoading = ref(false)
+const checkout = new AbortController()
+onBeforeUnmount(() => checkout.abort())
 const selectedPeriod = ref<Period>()
 const prices = computed(() => pass.value?.prices ?? [])
 const passPrice = computed(() => prices.value.find(price => price.period === selectedPeriod.value) ?? prices.value[0])
@@ -122,11 +125,19 @@ onMounted(() => {
 })
 
 async function openCheckout() {
-  const period = passPrice.value?.period
-  if (checkoutLoading.value || !period) return
+  if (checkoutLoading.value || !passPrice.value?.enabled || !authStore.isSignedIn) return
+  const {period} = passPrice.value
+  const sessionID = authStore.sessionID
   checkoutLoading.value = true
   try {
-    const {data} = await api.subscription.createSubscriptionCheckout({code: PASS_CODE, period}, {timeout: 25000})
+    const {data} = await api.subscription.createSubscriptionCheckout(
+      {code: PASS_CODE, period}, {timeout: 25000, signal: checkout.signal},
+    )
+    if (checkout.signal.aborted || route.name !== 'pass' || authStore.sessionID !== sessionID ||
+        !authStore.isSignedIn || passPrice.value?.period !== period) {
+      checkoutLoading.value = false
+      return
+    }
     window.location.assign(data.url)
   } catch {
     // The API interceptor displays checkout errors.

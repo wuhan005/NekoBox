@@ -21,14 +21,7 @@ import (
 	"github.com/wuhan005/NekoBox/internal/conf"
 )
 
-func UploadPictureToS3(file multipart.File, fileHeader *multipart.FileHeader) (string, error) {
-	now := time.Now()
-	year := now.Year()
-	month := int(now.Month())
-	day := now.Day()
-
-	key := fmt.Sprintf("%s%d/%02d/%02d/%s", PictureKeyPrefix, year, month, day, randstr.Hex(15))
-
+func newS3Client(ctx context.Context) (*s3.Client, error) {
 	r2Resolver := aws.EndpointResolverWithOptionsFunc(func(service, region string, options ...interface{}) (aws.Endpoint, error) {
 		return aws.Endpoint{
 			URL:               conf.Upload.ImageEndpoint,
@@ -37,17 +30,36 @@ func UploadPictureToS3(file multipart.File, fileHeader *multipart.FileHeader) (s
 		}, nil
 	})
 
-	ctx := context.Background()
 	cfg, err := config.LoadDefaultConfig(ctx,
 		config.WithEndpointResolverWithOptions(r2Resolver),
 		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(conf.Upload.ImageAccessID, conf.Upload.ImageAccessSecret, "")),
 		config.WithRegion("auto"),
 	)
 	if err != nil {
-		return "", errors.Wrap(err, "load config")
+		return nil, errors.Wrap(err, "load config")
 	}
 
-	client := s3.NewFromConfig(cfg)
+	return s3.NewFromConfig(cfg), nil
+}
+
+// ImageURL returns the public CDN URL for an uploaded image.
+func ImageURL(key string) string {
+	return "https://" + conf.Upload.ImageBucketCDNHost + "/" + key
+}
+
+func UploadPictureToS3(file multipart.File, fileHeader *multipart.FileHeader) (string, error) {
+	now := time.Now()
+	year := now.Year()
+	month := int(now.Month())
+	day := now.Day()
+
+	key := fmt.Sprintf("%s%d/%02d/%02d/%s", PictureKeyPrefix, year, month, day, randstr.Hex(15))
+
+	ctx := context.Background()
+	client, err := newS3Client(ctx)
+	if err != nil {
+		return "", err
+	}
 	if err := gadget.Retry(5, func() error {
 		if _, err := client.PutObject(ctx, &s3.PutObjectInput{
 			Bucket:        aws.String(conf.Upload.ImageBucket),
@@ -62,5 +74,5 @@ func UploadPictureToS3(file multipart.File, fileHeader *multipart.FileHeader) (s
 		return "", errors.Wrap(err, "retry 5 times")
 	}
 
-	return fmt.Sprintf("https://%s/%s", conf.Upload.ImageBucketCDNHost, key), nil
+	return ImageURL(key), nil
 }

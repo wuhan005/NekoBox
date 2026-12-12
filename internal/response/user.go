@@ -1,14 +1,24 @@
 package response
 
 type UserProfile struct {
-	UID               string         `json:"uid"`
-	Name              string         `json:"name"`
-	Avatar            string         `json:"avatar"`
-	Domain            string         `json:"domain"`
-	Background        string         `json:"background"`
-	Intro             string         `json:"intro"`
-	HarassmentSetting string         `json:"harassmentSetting" enums:"none,register_only"`
-	Features          map[string]any `json:"features"`
+	// UID is the public identifier of the box owner.
+	UID string `json:"uid"`
+	// Name is the display name of the box owner.
+	Name string `json:"name"`
+	// Avatar is the URL of the owner's avatar.
+	Avatar string `json:"avatar"`
+	// Domain is the handle used in the public box URL.
+	Domain string `json:"domain"`
+	// Background is the URL of the box background image.
+	Background string `json:"background"`
+	// Intro is the introduction displayed on the box.
+	Intro string `json:"intro"`
+	// HarassmentSetting controls whether visitors must sign in to ask a question.
+	HarassmentSetting string `json:"harassmentSetting" enums:"none,register_only"`
+	// Features contains the box owner's active subscription benefits.
+	Features map[string]any `json:"features"`
+	// ViewerImageLimit is the number of images the current visitor may attach per question or answer.
+	ViewerImageLimit int `json:"viewerImageLimit"`
 } // @name UserProfile
 
 type PageQuestionsItem struct {
@@ -19,9 +29,11 @@ type PageQuestionsItem struct {
 } // @name PageQuestionsItem
 
 type PageQuestions struct {
+	// Total counts the publicly visible answered questions in this box.
 	Total int64 `json:"total"`
 	// Cursor is passed to get the next page, empty if there are no questions.
-	Cursor    string               `json:"cursor"`
+	Cursor string `json:"cursor"`
+	// Questions lists the public questions and answers on this page.
 	Questions []*PageQuestionsItem `json:"questions"`
 } // @name PageQuestions
 

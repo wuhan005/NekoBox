@@ -520,3 +520,100 @@ func testUsersDeactivate(t *testing.T, ctx context.Context, db *users) {
 		require.NotNil(t, err)
 	})
 }
+
+func TestUsersParallelRegistration(t *testing.T) {
+	for _, tc := range []struct {
+		name, secondEmail, secondDomain string
+		conflict                        error
+	}{
+		{"same email", "alice@example.test", "bob", ErrDuplicateEmail},
+		{"same domain", "bob@example.test", "alice", ErrDuplicateDomain},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn, _ := newTestDB(t)
+			store := NewUsersStore(conn)
+			// Pause immediately before insertion so both availability checks can finish.
+			// The timeout allows implementations that serialize registration to proceed.
+			ready := make(chan struct{}, 2)
+			release := make(chan struct{})
+			require.NoError(t, conn.Callback().Create().Before("gorm:create").Register("test:parallel_registration", func(tx *gorm.DB) {
+				if tx.Statement.Table != "users" {
+					return
+				}
+				select {
+				case ready <- struct{}{}:
+				case <-release:
+					return
+				}
+				<-release
+			}))
+			results := make(chan error, 2)
+			register := func(email, domain string) {
+				results <- store.Create(t.Context(), CreateUserOptions{
+					Email: email, Domain: domain, Name: "Registration", Password: "test-password",
+				})
+			}
+			go register("alice@example.test", "alice")
+			go register(tc.secondEmail, tc.secondDomain)
+			timer := time.NewTimer(2 * time.Second)
+			defer timer.Stop()
+		wait:
+			for range 2 {
+				select {
+				case <-ready:
+				case <-timer.C:
+					break wait
+				}
+			}
+			close(release)
+			first, second := <-results, <-results
+			if first != nil {
+				first, second = second, first
+			}
+			require.NoError(t, first)
+			var count int64
+			require.NoError(t, conn.Model(&User{}).Count(&count).Error)
+			require.EqualValues(t, 1, count, "only one registration should be active")
+			require.ErrorIs(t, second, tc.conflict)
+		})
+	}
+}
+
+func TestUsersReuseDeactivatedRegistration(t *testing.T) {
+	conn, _ := newTestDB(t)
+	store := NewUsersStore(conn)
+	opts := CreateUserOptions{Email: "alice@example.test", Domain: "alice", Password: "test-password"}
+	for range 2 {
+		require.NoError(t, store.Create(t.Context(), opts))
+		user, err := store.GetByEmail(t.Context(), opts.Email)
+		require.NoError(t, err)
+		require.NoError(t, store.Deactivate(t.Context(), user.ID))
+	}
+	require.NoError(t, store.Create(t.Context(), opts))
+	require.NoError(t, conn.AutoMigrate(&User{}))
+	var count int64
+	require.NoError(t, conn.Unscoped().Model(&User{}).Count(&count).Error)
+	require.EqualValues(t, 3, count)
+}
+
+func TestUsersMigrateExistingRegistrations(t *testing.T) {
+	conn, _ := newTestDB(t)
+	const index = "uidx_users_active_email"
+	require.NoError(t, conn.Migrator().DropIndex(&User{}, index))
+	first := User{Email: "alice@example.test", Domain: "alice"}
+	second := User{Email: first.Email, Domain: "bob"}
+	require.NoError(t, conn.Create(&first).Error)
+	require.NoError(t, conn.Create(&second).Error)
+
+	// Migration must leave both accounts intact for an operator to resolve.
+	require.Error(t, conn.AutoMigrate(&User{}))
+	var count int64
+	require.NoError(t, conn.Model(&User{}).Count(&count).Error)
+	require.EqualValues(t, 2, count)
+	require.NoError(t, conn.Delete(&second).Error)
+	require.NoError(t, conn.AutoMigrate(&User{}))
+	require.True(t, conn.Migrator().HasIndex(&User{}, index))
+	require.ErrorIs(t, NewUsersStore(conn).Create(t.Context(), CreateUserOptions{
+		Email: first.Email, Domain: "another",
+	}), ErrDuplicateEmail)
+}
