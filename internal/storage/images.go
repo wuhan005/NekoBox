@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime/multipart"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -26,11 +27,15 @@ type ImageUploader struct {
 }
 
 func NewImageUploader(ctx context.Context) (*ImageUploader, error) {
-	client, err := newS3Client(ctx)
+	client, err := getS3Client(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &ImageUploader{client: client, uploader: manager.NewUploader(client), bucket: conf.Upload.ImageBucket}, nil
+	return &ImageUploader{
+		client:   client,
+		uploader: manager.NewUploader(client),
+		bucket:   conf.Upload.ImageBucket,
+	}, nil
 }
 
 // Upload stores an image and computes its MD5 digest while reading the file.
@@ -42,7 +47,7 @@ func (u *ImageUploader) Upload(ctx context.Context, image *multipart.FileHeader)
 	defer func() { _ = file.Close() }()
 
 	now := time.Now()
-	key = fmt.Sprintf("%d/%d/%s%s", now.Year(), now.Month(), xid.New(), filepath.Ext(image.Filename))
+	key = fmt.Sprintf("%d/%d/%s%s", now.Year(), now.Month(), xid.New(), safeFileExt(image.Filename))
 	hasher := md5.New()
 	if _, err := u.uploader.Upload(ctx, &s3.PutObjectInput{
 		Bucket:        aws.String(u.bucket),
@@ -61,4 +66,20 @@ func (u *ImageUploader) Delete(ctx context.Context, key string) error {
 		Key:    aws.String(key),
 	})
 	return err
+}
+
+// safeFileExt returns a lowercase ASCII alphanumeric file extension (e.g. ".png"),
+// or "" when the filename has no URL-safe extension.
+func safeFileExt(filename string) string {
+	ext := filepath.Ext(filename)
+	if len(ext) < 2 || len(ext) > 16 {
+		return ""
+	}
+	for i := 1; i < len(ext); i++ {
+		b := ext[i]
+		if (b < 'a' || b > 'z') && (b < 'A' || b > 'Z') && (b < '0' || b > '9') {
+			return ""
+		}
+	}
+	return strings.ToLower(ext)
 }

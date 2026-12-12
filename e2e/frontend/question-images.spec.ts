@@ -24,6 +24,7 @@ for (const {action, domain, path, endpoint, submit} of [
             const pending = await holdNextRequest(page, '**' + endpoint);
             await button.click();
             const route = await pending.request;
+            await expect(picker).toBeDisabled();
             const body = route.request().postData()!;
             expect(body.match(/name="images\[\]"; filename="[^"]+"/g)).toEqual([
                 'name="images[]"; filename="first-answer.png"',
@@ -31,6 +32,7 @@ for (const {action, domain, path, endpoint, submit} of [
             ]);
             await respond(route, 'Saved', status);
             await expect(button).toBeEnabled();
+            await expect(picker).toBeEnabled();
             for (const file of [image, second]) {
                 await expect(page.getByText(file.name, {exact: true})).toHaveCount(status === 500 ? 1 : 0);
             }

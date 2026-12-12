@@ -201,7 +201,7 @@ func (*MineHandler) Questioner(ctx context.Context) error {
 // @Param answer formData string true "Answer, at most 1000 characters"
 // @Param images[] formData []file false "Up to viewerImageLimit images, 5 MiB each. New images replace all previous answer images. Omit to keep them." collectionFormat(multi)
 // @Success 200 {string} string "Message of the question answered"
-// @Failure 400 {string} string "Invalid form, the image is too large, or the answer is blocked"
+// @Failure 400 {string} string "Invalid form, too many images, an image is too large, or the answer is blocked"
 // @Failure 401 {string} string "Not signed in"
 // @Failure 404 {string} string "The question does not exist"
 // @Failure 500 {string} string "Internal server error"
@@ -209,6 +209,11 @@ func (*MineHandler) Questioner(ctx context.Context) error {
 // @ID answerQuestion
 // @Router /mine/questions/{questionID}/answer [put]
 func (h *MineHandler) AnswerQuestion(ctx context.Context, question *db.Question, tx dbutil.Transactor, f form.AnswerQuestion) error {
+	pendingImages, err := imageupload.ValidateForQuestion(ctx.Request().Context(), ctx.User.ID, f.Images)
+	if err != nil {
+		return questionImageError(ctx, err)
+	}
+
 	answer := f.Answer
 
 	// 🚨 Content security check.
@@ -219,7 +224,7 @@ func (h *MineHandler) AnswerQuestion(ctx context.Context, question *db.Question,
 		return ctx.ErrorMessage(http.StatusBadRequest, censorResponse.ErrorMessage(ctx.Locale()))
 	}
 
-	images, err := imageupload.ForQuestion(ctx.Request().Context(), ctx.User.ID, f.Images)
+	images, err := pendingImages.Upload(ctx.Request().Context())
 	if err != nil {
 		return questionImageError(ctx, err)
 	}
@@ -415,7 +420,7 @@ func (*MineHandler) BoxSettings(ctx context.Context) error {
 // @Security SessionToken
 // @ID updateMineBoxSettings
 // @Router /mine/settings/box [put]
-func (*MineHandler) UpdateBoxSettings(ctx context.Context, f form.UpdateBoxSettings) error {
+func (*MineHandler) UpdateBoxSettings(ctx context.Context, tx dbutil.Transactor, f form.UpdateBoxSettings) error {
 	user := ctx.User
 
 	notifyType := db.NotifyType(f.NotifyType)
@@ -425,40 +430,43 @@ func (*MineHandler) UpdateBoxSettings(ctx context.Context, f form.UpdateBoxSetti
 		return ctx.Error(http.StatusBadRequest, "mine::unknown_notify_type")
 	}
 
-	var avatarURL, backgroundURL string
-	var err error
-	if f.Avatar != nil {
-		avatarURL, err = imageupload.ForProfile(ctx.Request().Context(), user.ID, f.Avatar)
-		if errors.Is(err, imageupload.ErrTooLarge) {
-			return ctx.Error(http.StatusBadRequest, "mine::avatar_too_large")
-		}
-		if err != nil {
-			logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload avatar")
-			return ctx.Error(http.StatusInternalServerError, "mine::avatar_upload_failed")
-		}
+	images, err := imageupload.ForProfile(ctx.Request().Context(), user.ID, f.Avatar, f.Background)
+	if err != nil {
+		return profileImageError(ctx, err)
 	}
 
-	if f.Background != nil {
-		backgroundURL, err = imageupload.ForProfile(ctx.Request().Context(), user.ID, f.Background)
-		if errors.Is(err, imageupload.ErrTooLarge) {
-			return ctx.Error(http.StatusBadRequest, "mine::background_too_large")
+	if err := tx.Transaction(func(tx *gorm.DB) error {
+		if err := images.Save(ctx.Request().Context(), db.NewUploadImagesStore(tx)); err != nil {
+			return err
 		}
-		if err != nil {
-			logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload background")
-			return ctx.Error(http.StatusInternalServerError, "mine::background_upload_failed")
-		}
-	}
-
-	if err := db.Users.Update(ctx.Request().Context(), user.ID, db.UpdateUserOptions{
-		Avatar:     avatarURL,
-		Background: backgroundURL,
-		Intro:      f.Intro,
-		Notify:     notifyType,
+		return db.NewUsersStore(tx).Update(ctx.Request().Context(), user.ID, db.UpdateUserOptions{
+			Avatar:     images.AvatarURL,
+			Background: images.BackgroundURL,
+			Intro:      f.Intro,
+			Notify:     notifyType,
+		})
 	}); err != nil {
+		images.Discard(ctx.Request().Context())
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to update box settings")
 		return ctx.ServerError()
 	}
 	return ctx.SuccessMessage("mine::box_settings_updated")
+}
+
+func profileImageError(ctx context.Context, err error) error {
+	var profileErr *imageupload.ProfileImageError
+	if errors.As(err, &profileErr) && profileErr.Field == "background" {
+		if errors.Is(err, imageupload.ErrTooLarge) {
+			return ctx.Error(http.StatusBadRequest, "mine::background_too_large")
+		}
+		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload background")
+		return ctx.Error(http.StatusInternalServerError, "mine::background_upload_failed")
+	}
+	if errors.Is(err, imageupload.ErrTooLarge) {
+		return ctx.Error(http.StatusBadRequest, "mine::avatar_too_large")
+	}
+	logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to upload avatar")
+	return ctx.Error(http.StatusInternalServerError, "mine::avatar_upload_failed")
 }
 
 // HarassmentSettings

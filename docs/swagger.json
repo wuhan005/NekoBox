@@ -636,7 +636,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid form, the image is too large, or the answer is blocked",
+                        "description": "Invalid form, too many images, an image is too large, or the answer is blocked",
                         "schema": {
                             "type": "string"
                         }
@@ -1537,7 +1537,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid form, captcha failed, signing in is required, or the content is blocked",
+                        "description": "Invalid form, captcha failed, signing in is required, too many images, an image is too large, or the content is blocked",
                         "schema": {
                             "type": "string"
                         }

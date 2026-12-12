@@ -11,6 +11,17 @@ import (
 )
 
 func TestSampleConfiguration(t *testing.T) {
+	file := File
+	app, security, server, database, redis := App, Security, Server, Database, Redis
+	captcha, recaptcha, goCaptcha := Captcha, Recaptcha, GoCaptcha
+	upload, mail, creem, service := Upload, Mail, Creem, Service
+	t.Cleanup(func() {
+		File = file
+		App, Security, Server, Database, Redis = app, security, server, database, redis
+		Captcha, Recaptcha, GoCaptcha = captcha, recaptcha, goCaptcha
+		Upload, Mail, Creem, Service = upload, mail, creem, service
+	})
+
 	sample, err := os.ReadFile("../../conf/app.sample.ini")
 	require.NoError(t, err)
 	sample = bytes.Replace(sample, []byte(`external_url = ""`), []byte(`external_url = "https://box.example.test/"`), 1)

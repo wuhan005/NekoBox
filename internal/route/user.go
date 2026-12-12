@@ -169,7 +169,7 @@ func (*UserHandler) ListQuestions(ctx context.Context, pageUser *db.User) error 
 // @Param images[] formData []file false "Up to viewerImageLimit images, 5 MiB each." collectionFormat(multi)
 // @Param captcha formData string true "Captcha token"
 // @Success 200 {string} string "Message with the HTML link to view the question privately"
-// @Failure 400 {string} string "Invalid form, captcha failed, signing in is required, or the content is blocked"
+// @Failure 400 {string} string "Invalid form, captcha failed, signing in is required, too many images, an image is too large, or the content is blocked"
 // @Failure 404 {string} string "The question box does not exist"
 // @Failure 500 {string} string "Internal server error"
 // @ID postQuestion
@@ -189,6 +189,17 @@ func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v cap
 		}); !ok {
 			return ctx.ErrorMessage(http.StatusBadRequest, msg)
 		}
+	}
+
+	// Try to get current logged user.
+	var askerUserID uint
+	if ctx.IsSignedIn {
+		askerUserID = ctx.User.ID
+	}
+
+	pendingImages, err := imageupload.ValidateForQuestion(ctx.Request().Context(), askerUserID, f.Images)
+	if err != nil {
+		return questionImageError(ctx, err)
 	}
 
 	verifyCaptchaToken(ctx, v, c, f.Captcha)
@@ -225,13 +236,7 @@ func (h *UserHandler) PostQuestion(ctx context.Context, pageUser *db.User, v cap
 		fromIP = ctx.Request().Header.Get("X-Real-IP")
 	}
 
-	// Try to get current logged user.
-	var askerUserID uint
-	if ctx.IsSignedIn {
-		askerUserID = ctx.User.ID
-	}
-
-	images, err := imageupload.ForQuestion(ctx.Request().Context(), askerUserID, f.Images)
+	images, err := pendingImages.Upload(ctx.Request().Context())
 	if err != nil {
 		return questionImageError(ctx, err)
 	}

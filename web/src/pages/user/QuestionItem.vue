@@ -8,8 +8,8 @@
         <h4 class="uk-text-center uk-margin-top uk-margin-bottom uk-text-break pre-wrap">
           <Skeleton>{{ question.content }}</Skeleton>
         </h4>
-        <ul v-if="question.questionImageURLs.length > 0" class="uk-thumbnav" uk-margin>
-          <li v-for="(imageURL, index) in question.questionImageURLs" v-bind:key="index" uk-lightbox>
+        <ul v-if="question.questionImageURLs.length > 0" class="uk-thumbnav" uk-margin uk-lightbox>
+          <li v-for="(imageURL, index) in question.questionImageURLs" v-bind:key="index">
             <a :href="imageURL">
               <img class="uk-border-rounded uk-object-fill" :src="imageURL" width="100" height="100"/>
             </a>
@@ -21,8 +21,8 @@
         <p class="uk-text-small uk-text-break pre-wrap">
           <Skeleton>{{ question.answer }}</Skeleton>
         </p>
-        <ul v-if="question.answerImageURLs.length > 0" class="uk-thumbnav" uk-margin>
-          <li v-for="(imageURL, index) in question.answerImageURLs" v-bind:key="index" uk-lightbox>
+        <ul v-if="question.answerImageURLs.length > 0" class="uk-thumbnav" uk-margin uk-lightbox>
+          <li v-for="(imageURL, index) in question.answerImageURLs" v-bind:key="index">
             <a :href="imageURL">
               <img class="uk-border-rounded uk-object-fill" :src="imageURL" width="100" height="100"/>
             </a>
@@ -56,7 +56,8 @@
               </textarea>
 
               <QuestionImages v-model="answerQuestionForm.images" :limit="profile?.viewerImageLimit"
-                              :replacing="question.answerImageURLs.length > 0"/>
+                              :replacing="question.answerImageURLs.length > 0"
+                              :disabled="isSubmitting || isSettingVisible"/>
             </div>
 
             <div v-if="question.hasReplyEmail" class="uk-alert-warning uk-text-small" uk-alert>

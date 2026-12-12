@@ -12,7 +12,7 @@ const en: typeof zhCN = {
         saving: 'Saving...',
         addImage: 'Add image',
         removeImage: 'Remove {name}',
-        tooManyImages: 'You can attach up to {limit} images at a time',
+        tooManyImages: 'Maximum number of images per submission is {limit}',
         imageTooLarge: 'Each image must be 5 MiB or smaller',
         closeAlert: 'Close alert',
         networkError: 'Network error, please check your connection',

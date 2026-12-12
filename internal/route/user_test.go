@@ -43,15 +43,23 @@ func TestQuestionImages(t *testing.T) {
 		settings.KeyEnableTextCensor: {Key: settings.KeyEnableTextCensor, Type: db.SystemSettingTypeBool, Value: "false"},
 	}}
 
-	var puts, deletes atomic.Int32
+	var captchaChecks, puts, deletes atomic.Int32
+	partialUploaded := make(chan struct{})
 	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodPost:
+			captchaChecks.Add(1)
 			_, _ = io.WriteString(w, `{"success":true}`)
 		case http.MethodPut:
 			puts.Add(1)
 			if strings.HasSuffix(r.URL.Path, ".fail") {
+				<-partialUploaded
 				http.Error(w, "upload failed", http.StatusBadRequest)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			if strings.HasSuffix(r.URL.Path, ".partial") {
+				close(partialUploaded)
 			}
 		case http.MethodDelete:
 			deletes.Add(1)
@@ -135,8 +143,10 @@ func TestQuestionImages(t *testing.T) {
 
 	require.Equal(t, 1, imageLimit(owner))
 	require.Equal(t, 9, imageLimit(asker))
+	checksBeforeInvalid := captchaChecks.Load()
 	send(asker, askPath, "too many", 400, slices.Repeat([]string{"extra.png"}, 10)...)
 	send(asker, askPath, "too large", 400, "first.png", "oversize.png")
+	require.Equal(t, checksBeforeInvalid, captchaChecks.Load())
 	require.Zero(t, puts.Load())
 	send(asker, askPath, "question", 200, "first.png", "second.jpg")
 	var question db.Question
@@ -167,7 +177,7 @@ func TestQuestionImages(t *testing.T) {
 	send(owner, answerPath, "text only", 200)
 	require.Equal(t, answered, detail().AnswerImageURLs)
 
-	send(owner, answerPath, "partial upload", 500, "ok.png", "bad.fail")
+	send(owner, answerPath, "partial upload", 500, "ok.partial", "bad.fail")
 	require.EqualValues(t, 1, deletes.Load())
 	require.Equal(t, "text only", detail().Answer)
 	require.Equal(t, answered, detail().AnswerImageURLs)
@@ -201,4 +211,43 @@ func TestQuestionImages(t *testing.T) {
 	require.NoError(t, database.Model(&db.UploadImage{}).Count(&count).Error)
 	require.EqualValues(t, 6, count)
 	require.EqualValues(t, 3, deletes.Load())
+
+	// Box settings: oversize background must not upload avatar, and a DB failure must discard both objects.
+	sendBox := func(avatarName, bgName string, status int) {
+		t.Helper()
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		require.NoError(t, form.WriteField("intro", "Updated intro"))
+		require.NoError(t, form.WriteField("notifyType", "none"))
+		for field, name := range map[string]string{"avatar": avatarName, "background": bgName} {
+			if name == "" {
+				continue
+			}
+			file, err := form.CreateFormFile(field, name)
+			require.NoError(t, err)
+			if name == "oversize.png" {
+				_, err = file.Write(make([]byte, imageupload.MaxImageSize+1))
+			} else {
+				_, err = io.WriteString(file, name)
+			}
+			require.NoError(t, err)
+		}
+		require.NoError(t, form.Close())
+		request(http.MethodPut, "/api/mine/settings/box", owner, form.FormDataContentType(), &body, status)
+	}
+	putsBeforeBox := puts.Load()
+	sendBox("avatar.png", "oversize.png", 400)
+	require.Equal(t, putsBeforeBox, puts.Load())
+	require.NoError(t, database.Model(&db.UploadImage{}).Count(&count).Error)
+	require.EqualValues(t, 6, count)
+
+	require.NoError(t, database.Callback().Update().Before("gorm:update").Register("test:fail_user_update", func(tx *gorm.DB) {
+		if tx.Statement.Table == "users" {
+			_ = tx.AddError(errors.New("failed to update user"))
+		}
+	}))
+	sendBox("avatar.png", "bg.jpg", 500)
+	require.NoError(t, database.Model(&db.UploadImage{}).Count(&count).Error)
+	require.EqualValues(t, 6, count)
+	require.EqualValues(t, 5, deletes.Load())
 }
