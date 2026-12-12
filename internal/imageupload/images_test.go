@@ -135,13 +135,52 @@ func TestUploadPartialFailureDiscardsUploaded(t *testing.T) {
 				http.Error(w, "upload failed", http.StatusBadRequest)
 				return
 			}
+			w.Header().Set("Content-Length", "0")
 			w.WriteHeader(http.StatusOK)
+			if flusher, ok := w.(http.Flusher); ok {
+				flusher.Flush()
+			}
 			close(firstUploaded)
 		case http.MethodDelete:
 			deleted.Add(1)
 			w.WriteHeader(http.StatusNoContent)
 		}
 	})
+
+	okFile := multipartFileHeader(t, "images[]", "ok.png", "ok")
+	failFile := multipartFileHeader(t, "images[]", "bad.fail", "bad")
+
+	batch, failedIdx, err := upload(t.Context(), 7, []*multipart.FileHeader{okFile, failFile})
+	require.Error(t, err)
+	require.Nil(t, batch)
+	require.Equal(t, 1, failedIdx)
+	require.EqualValues(t, 1, deleted.Load())
+}
+
+func TestUploadMidFlightCancelDiscardsAttempted(t *testing.T) {
+	firstStarted := make(chan struct{})
+	done := make(chan struct{})
+	var deleted atomic.Int32
+	setupImageStorage(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPut:
+			if strings.HasSuffix(r.URL.Path, ".fail") {
+				<-firstStarted
+				http.Error(w, "upload failed", http.StatusBadRequest)
+				return
+			}
+			_, _ = io.Copy(io.Discard, r.Body)
+			close(firstStarted)
+			select {
+			case <-r.Context().Done():
+			case <-done:
+			}
+		case http.MethodDelete:
+			deleted.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		}
+	})
+	t.Cleanup(func() { close(done) })
 
 	okFile := multipartFileHeader(t, "images[]", "ok.png", "ok")
 	failFile := multipartFileHeader(t, "images[]", "bad.fail", "bad")

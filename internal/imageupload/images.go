@@ -231,11 +231,20 @@ func upload(ctx context.Context, userID uint, files []*multipart.FileHeader) (*B
 			}
 			key, digest, err := uploader.Upload(uploadCtx, file)
 			if err != nil {
+				wasFirst := false
 				firstOnce.Do(func() {
+					wasFirst = true
 					firstIdx = i
 					firstErr = err
 					cancel()
 				})
+				// If the upload was canceled or timed out mid-flight, S3 may still have
+				// committed the object; record its key so Discard cleans it up.
+				if key != "" && (!wasFirst || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+					uploaded[i] = db.CreateUploadImageOptions{
+						Key: key,
+					}
+				}
 				return
 			}
 			uploaded[i] = db.CreateUploadImageOptions{

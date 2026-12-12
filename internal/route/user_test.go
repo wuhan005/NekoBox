@@ -57,8 +57,12 @@ func TestQuestionImages(t *testing.T) {
 				http.Error(w, "upload failed", http.StatusBadRequest)
 				return
 			}
+			w.Header().Set("Content-Length", "0")
 			w.WriteHeader(http.StatusOK)
 			if strings.HasSuffix(r.URL.Path, ".partial") {
+				if flusher, ok := w.(http.Flusher); ok {
+					flusher.Flush()
+				}
 				close(partialUploaded)
 			}
 		case http.MethodDelete:

@@ -39,6 +39,8 @@ func NewImageUploader(ctx context.Context) (*ImageUploader, error) {
 }
 
 // Upload stores an image and computes its MD5 digest while reading the file.
+// If the S3 upload fails after an object key is chosen, the key is still returned
+// so callers can clean up objects whose upload outcome is uncertain.
 func (u *ImageUploader) Upload(ctx context.Context, image *multipart.FileHeader) (key, digest string, err error) {
 	file, err := image.Open()
 	if err != nil {
@@ -55,7 +57,7 @@ func (u *ImageUploader) Upload(ctx context.Context, image *multipart.FileHeader)
 		Body:          io.TeeReader(file, hasher),
 		ContentLength: aws.Int64(image.Size),
 	}); err != nil {
-		return "", "", errors.Wrap(err, "put object")
+		return key, "", errors.Wrap(err, "put object")
 	}
 	return key, fmt.Sprintf("%x", hasher.Sum(nil)), nil
 }
