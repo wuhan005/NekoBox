@@ -598,7 +598,7 @@ func TestUsersReuseDeactivatedRegistration(t *testing.T) {
 
 func TestUsersMigrateExistingRegistrations(t *testing.T) {
 	conn, _ := newTestDB(t)
-	const index = "uidx_users_active_email"
+	const index = "idx_users_email_unique"
 	require.NoError(t, conn.Migrator().DropIndex(&User{}, index))
 	first := User{Email: "alice@example.test", Domain: "alice"}
 	second := User{Email: first.Email, Domain: "bob"}

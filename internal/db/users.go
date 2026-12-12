@@ -55,9 +55,9 @@ type User struct {
 	UID               string
 	Name              string
 	Password          string
-	Email             string `gorm:"index:uidx_users_active_email,unique,expression:email\\,(CASE WHEN deleted_at IS NULL THEN 1 END)"`
+	Email             string `gorm:"index:idx_users_email_unique,unique,expression:email\\,(CASE WHEN deleted_at IS NULL THEN 1 END)"`
 	Avatar            string
-	Domain            string `gorm:"index:uidx_users_active_domain,unique,expression:domain\\,(CASE WHEN deleted_at IS NULL THEN 1 END)"`
+	Domain            string `gorm:"index:idx_users_domain_unique,unique,expression:domain\\,(CASE WHEN deleted_at IS NULL THEN 1 END)"`
 	Background        string
 	Intro             string
 	Notify            NotifyType
@@ -150,9 +150,9 @@ func (db *users) Create(ctx context.Context, opts CreateUserOptions) error {
 
 	if err := db.WithContext(ctx).Create(newUser).Error; err != nil {
 		switch {
-		case dbutil.IsUniqueViolation(err, "uidx_users_active_email"):
+		case dbutil.IsUniqueViolation(err, "idx_users_email_unique"):
 			return ErrDuplicateEmail
-		case dbutil.IsUniqueViolation(err, "uidx_users_active_domain"):
+		case dbutil.IsUniqueViolation(err, "idx_users_domain_unique"):
 			return ErrDuplicateDomain
 		}
 		return errors.Wrap(err, "create user")

@@ -11,9 +11,9 @@ import (
 )
 
 func TestIsUniqueViolation(t *testing.T) {
-	const index = "uidx_users_active_email"
+	const index = "idx_users_email_unique"
 	pg := &pgconn.PgError{Code: "23505", ConstraintName: index}
-	my := &mysql.MySQLError{Number: 1062, Message: "Duplicate entry 'alice' for key 'users.uidx_users_active_email'"}
+	my := &mysql.MySQLError{Number: 1062, Message: "Duplicate entry 'alice' for key 'users.idx_users_email_unique'"}
 	for _, tc := range []struct {
 		name       string
 		err        error
@@ -22,14 +22,14 @@ func TestIsUniqueViolation(t *testing.T) {
 	}{
 		{"postgres", pg, index, true},
 		{"wrapped postgres", errors.Wrap(pg, "insert"), index, true},
-		{"postgres partial name", pg, "uidx_users", false},
+		{"postgres partial name", pg, "idx_users_email", false},
 		{"postgres foreign key", &pgconn.PgError{Code: "23503", ConstraintName: index}, index, false},
 		{"mysql qualified", my, index, true},
 		{"wrapped mysql", fmt.Errorf("insert: %w", my), index, true},
-		{"mysql unqualified", &mysql.MySQLError{Number: 1062, Message: "Duplicate entry 'alice' for key 'uidx_users_active_email'"}, index, true},
-		{"mysql partial name", my, "active_email", false},
-		{"mysql wrong table", my, "other.uidx_users_active_email", false},
-		{"mysql value matches", &mysql.MySQLError{Number: 1062, Message: "Duplicate entry 'uidx_users_active_email' for key 'users.other'"}, index, false},
+		{"mysql unqualified", &mysql.MySQLError{Number: 1062, Message: "Duplicate entry 'alice' for key 'idx_users_email_unique'"}, index, true},
+		{"mysql partial name", my, "email_unique", false},
+		{"mysql wrong table", my, "other.idx_users_email_unique", false},
+		{"mysql value matches", &mysql.MySQLError{Number: 1062, Message: "Duplicate entry 'idx_users_email_unique' for key 'users.other'"}, index, false},
 		{"mysql foreign key", &mysql.MySQLError{Number: 1452, Message: my.Message}, index, false},
 		{"mysql missing key", &mysql.MySQLError{Number: 1062}, index, false},
 		{"empty name", pg, "", false},
