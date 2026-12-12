@@ -4,6 +4,7 @@ on:
     paths:
       - '**.go'
       - 'conf/app.sample.ini'
+      - 'conf/app.e2e.ini'
       - 'go.mod'
       - 'go.sum'
       - '.github/workflows/go.yml'
@@ -11,6 +12,7 @@ on:
     paths:
       - '**.go'
       - 'conf/app.sample.ini'
+      - 'conf/app.e2e.ini'
       - 'go.mod'
       - 'go.sum'
       - '.github/workflows/go.yml'
