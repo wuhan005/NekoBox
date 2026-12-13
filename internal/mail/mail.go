@@ -9,6 +9,7 @@ import (
 	"embed"
 	"fmt"
 	"html/template"
+	"os"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -82,6 +83,23 @@ func sendTemplateMail(email, title string, templateFS embed.FS, templatePath str
 }
 
 func sendMail(to, title, content string) error {
+	if shouldUseSequenzy(conf.Mail.SMTP) {
+		from := os.Getenv("SEQUENZY_FROM")
+		if from == "" {
+			from = fmt.Sprintf("NekoBox <%s>", conf.Mail.Account)
+		}
+		_, err := sendViaSequenzy(
+			os.Getenv("SEQUENZY_API_KEY"),
+			os.Getenv("SEQUENZY_API_URL"),
+			from,
+			to,
+			title,
+			content,
+			nil,
+		)
+		return err
+	}
+
 	m := gomail.NewMessage()
 	m.SetHeader("From", fmt.Sprintf("NekoBox <%s>", conf.Mail.Account))
 	m.SetHeader("To", to)
