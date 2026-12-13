@@ -5,6 +5,12 @@ import {holdNextRequest, mockFrontend, mockFrontendRoutes, profile, respond} fro
 const mockPassPlan = (page: Page, prices: Record<string, unknown>[]) =>
     page.route('**/api/subscription/plans/neko_pass', route => respond(route, {code: 'neko_pass', prices}));
 
+const formatLocalTime = (iso: string) => {
+    const d = new Date(iso);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 test('NekoPass shows the prices, duration stepper, and yearly value hint before Creem is ready', async ({page, baseURL}) => {
     await mockFrontend({page, baseURL});
     await mockPassPlan(page, [
@@ -287,6 +293,8 @@ test('NekoPass purchase history page requires sign-in and supports sync, cancel,
             status: 'paid',
             checkoutUrl: undefined,
             paidAt: '2026-12-13T10:06:00Z',
+            startsAt: '2026-12-13T10:06:00Z',
+            endsAt: '2027-03-13T10:06:00Z',
         });
     });
     await page.route('**/api/subscription/orders/ord_pending_cancel/cancel', route => {
@@ -314,12 +322,19 @@ test('NekoPass purchase history page requires sign-in and supports sync, cancel,
     const expiredItem = page.locator('li', {hasText: 'ord_expired'});
 
     await expect(syncItem.getByText('NekoPass · 3 个月', {exact: true})).toBeVisible();
+    await expect(syncItem.getByText('ord_pending_sync', {exact: true})).toBeVisible();
+    await expect(syncItem.getByText('下单时间')).toHaveCount(0);
+    await expect(syncItem.getByText('有效期：')).toHaveCount(0);
     await expect(syncItem.getByRole('link', {name: '继续支付'})).toHaveAttribute('href', 'https://checkout.creem.io/resume-sync');
     await expect(expiredItem.getByText('未支付', {exact: true})).toBeVisible();
+    await expect(expiredItem.getByText('有效期：')).toHaveCount(0);
     await expect(expiredItem.getByRole('button')).toHaveCount(0);
 
+    const syncedValidity = `有效期：${formatLocalTime('2026-12-13T10:06:00Z')} 至 ${formatLocalTime('2027-03-13T10:06:00Z')}`;
     await syncItem.getByRole('button', {name: '刷新状态'}).click();
     await expect(syncItem.getByText('已支付', {exact: true})).toBeVisible();
+    await expect(syncItem.getByText(syncedValidity, {exact: true})).toBeVisible();
+    await expect(page.getByText('支付成功，NekoPass 已开通！', {exact: true})).toBeVisible();
     await expect(syncItem.getByRole('link', {name: '继续支付'})).toHaveCount(0);
 
     await cancelItem.getByRole('button', {name: '取消订单'}).click();
@@ -340,11 +355,171 @@ test('NekoPass purchase history page requires sign-in and supports sync, cancel,
     await page.goto('/pass/orders');
     await expect(page.getByText('暂无购买记录', {exact: true})).toBeVisible();
 
-    // Returning from checkout auto-syncs the latest pending order in the background.
+    // Returning from checkout auto-syncs the latest pending order and shows the paid confirmation banner.
     syncedFromReturn = false;
     await page.route('**/api/subscription/orders', route => respond(route, {orders: [pendingSyncOrder]}));
     const syncDone = page.waitForResponse('**/api/subscription/orders/ord_pending_sync/sync');
     await page.goto('/pass?checkout=returned');
     await syncDone;
     expect(syncedFromReturn).toBe(true);
+    await expect(page.getByRole('heading', {name: '支付成功，NekoPass 已开通！'})).toBeVisible();
+    await expect(page.getByText('已为你开通 3 个月 NekoPass。', {exact: true})).toBeVisible();
+    await expect(page.getByText(syncedValidity, {exact: true})).toBeVisible();
+});
+
+test('NekoPass shows a prominent activation confirmation when returning with a paid order', async ({page, baseURL}) => {
+    await mockFrontend({page, baseURL});
+    await mockPassPlan(page, [
+        {period: 'month', enabled: true, priceCents: 990, currency: 'CNY', maxUnits: 12},
+        {period: 'year', enabled: true, priceCents: 9900, currency: 'CNY', maxUnits: 1},
+    ]);
+
+    let listedOrders = false;
+    await page.route('**/api/subscription/orders', route => {
+        listedOrders = true;
+        return respond(route, {orders: []});
+    });
+
+    const yearlyPaidOrder = {
+        id: 'ord_yearly_paid',
+        planCode: 'neko_pass',
+        period: 'year',
+        units: 1,
+        status: 'paid',
+        currency: 'CNY',
+        amountCents: 9900,
+        createdAt: '2026-12-13T10:05:00Z',
+        paidAt: '2026-12-13T10:06:00Z',
+        startsAt: '2026-12-13T10:06:00Z',
+        endsAt: '2027-12-13T10:06:00Z',
+    };
+    const heldSync = await holdNextRequest(page, '**/api/subscription/orders/ord_yearly_paid/sync');
+
+    await page.goto('/pass?checkout=returned&checkout_id=ch_1&order_id=ord_creem&request_id=ord_yearly_paid&signature=sig');
+    await expect(page.getByRole('heading', {name: '正在确认支付结果…'})).toBeVisible();
+
+    await respond(await heldSync.request, yearlyPaidOrder);
+    expect(listedOrders).toBe(false);
+
+    const banner = page.locator('.uk-alert-success');
+    await expect(banner).toBeVisible();
+    await expect(banner.getByRole('heading', {name: '支付成功，NekoPass 已开通！'})).toBeVisible();
+    await expect(banner.getByText('已为你开通 1 年 NekoPass。', {exact: true})).toBeVisible();
+    await expect(banner.getByText(`有效期：${formatLocalTime(yearlyPaidOrder.startsAt)} 至 ${formatLocalTime(yearlyPaidOrder.endsAt)}`, {exact: true})).toBeVisible();
+    await expect(banner.getByRole('link', {name: '查看我的提问箱'})).toHaveAttribute('href', '/@alice');
+    await expect(banner.getByRole('link', {name: '查看购买记录'})).toHaveAttribute('href', '/pass/orders');
+
+    for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({colorScheme});
+        await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+        await expect(banner).toBeVisible();
+    }
+
+    await banner.getByRole('button', {name: '关闭提示'}).click();
+    await expect(banner).toHaveCount(0);
+    await expect(page).toHaveURL('/pass');
+
+    // Webhook already fulfilled the latest order before redirecting back without request_id.
+    let syncedPaidOrder = false;
+    const webhookPaidOrder = {
+        id: 'ord_webhook_paid',
+        planCode: 'neko_pass',
+        period: 'month',
+        units: 2,
+        status: 'paid',
+        currency: 'CNY',
+        amountCents: 1980,
+        createdAt: '2026-12-13T11:00:00Z',
+        paidAt: '2026-12-13T11:01:00Z',
+    };
+    await page.route('**/api/subscription/orders', route => respond(route, {orders: [webhookPaidOrder]}));
+    await page.route('**/api/subscription/orders/ord_webhook_paid/sync', route => {
+        syncedPaidOrder = true;
+        return respond(route, webhookPaidOrder);
+    });
+
+    await page.goto('/pass?checkout=returned');
+    await expect(banner.getByRole('heading', {name: '支付成功，NekoPass 已开通！'})).toBeVisible();
+    await expect(banner.getByText('已为你开通 2 个月 NekoPass。', {exact: true})).toBeVisible();
+    expect(syncedPaidOrder).toBe(false);
+
+    // Defensive parsing if a payment provider appends a second '?' to success_url.
+    await page.route('**/api/subscription/orders/ord_embedded_paid/sync', route => respond(route, {
+        ...webhookPaidOrder,
+        id: 'ord_embedded_paid',
+        units: 1,
+        amountCents: 990,
+    }));
+    await page.goto('/pass?checkout=returned?checkout_id=ch_2&request_id=ord_embedded_paid');
+    await expect(banner.getByText('已为你开通 1 个月 NekoPass。', {exact: true})).toBeVisible();
+});
+
+test('NekoPass handles delayed, failed, and unpaid checkout returns accurately', async ({page, baseURL}) => {
+    await mockFrontend({page, baseURL});
+    await mockPassPlan(page, [{period: 'month', enabled: true, priceCents: 990, currency: 'CNY', maxUnits: 12}]);
+
+    const delayedOrder = {
+        id: 'ord_delayed_paid',
+        planCode: 'neko_pass',
+        period: 'month',
+        units: 1,
+        status: 'pending',
+        currency: 'CNY',
+        amountCents: 990,
+        createdAt: '2026-12-13T12:00:00Z',
+    };
+    let delayedAttempts = 0;
+    await page.route('**/api/subscription/orders/ord_delayed_paid/sync', route => {
+        delayedAttempts++;
+        return respond(route, delayedAttempts === 1
+            ? delayedOrder
+            : {...delayedOrder, status: 'paid', paidAt: '2026-12-13T12:00:02Z'});
+    });
+
+    await page.goto('/pass?checkout=returned&request_id=ord_delayed_paid');
+    await expect(page.getByRole('heading', {name: '正在确认支付结果…'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: '支付成功，NekoPass 已开通！'})).toBeVisible();
+    expect(delayedAttempts).toBe(2);
+
+    // A temporary sync error falls back to the pending banner with a manual recheck button.
+    let retryAttempts = 0;
+    await page.route('**/api/subscription/orders/ord_retry_check/sync', route => {
+        retryAttempts++;
+        if (retryAttempts === 1) {
+            return route.fulfill({status: 502, json: {error: 502, msg: 'Temporary error'}});
+        }
+        return respond(route, {...delayedOrder, id: 'ord_retry_check', status: 'paid', paidAt: '2026-12-13T12:01:00Z'});
+    });
+
+    await page.goto('/pass?checkout=returned&request_id=ord_retry_check');
+    await expect(page.getByRole('heading', {name: '正在等待支付确认'})).toBeVisible();
+    await expect(page.getByText('付款确认后，权益会自动开通。')).toBeVisible();
+    await expect(page.getByRole('heading', {name: '支付成功，NekoPass 已开通！'})).toHaveCount(0);
+
+    await page.getByRole('button', {name: '重新检查'}).click();
+    await expect(page.getByRole('heading', {name: '支付成功，NekoPass 已开通！'})).toBeVisible();
+    expect(retryAttempts).toBe(2);
+
+    // Canceled or refunded orders must never claim payment succeeded.
+    await page.route('**/api/subscription/orders/ord_canceled/sync', route => respond(route, {
+        ...delayedOrder,
+        id: 'ord_canceled',
+        status: 'canceled',
+        canceledAt: '2026-12-13T12:02:00Z',
+    }));
+    await page.goto('/pass?checkout=returned&request_id=ord_canceled');
+    await expect(page.getByRole('heading', {name: '订单尚未完成支付'})).toBeVisible();
+    await expect(page.getByText('当前订单状态为「已取消」，NekoPass 尚未开通。可前往购买记录查看详情。')).toBeVisible();
+    await expect(page.getByRole('heading', {name: '支付成功，NekoPass 已开通！'})).toHaveCount(0);
+
+    await page.route('**/api/subscription/orders/ord_refunded/sync', route => respond(route, {
+        ...delayedOrder,
+        id: 'ord_refunded',
+        status: 'refunded',
+        refundedAt: '2026-12-13T12:03:00Z',
+    }));
+    await page.goto('/pass?checkout=returned&request_id=ord_refunded');
+    await expect(page.getByRole('heading', {name: '该订单已退款'})).toBeVisible();
+    await expect(page.getByText('当前订单状态为「已退款」，NekoPass 尚未开通。可前往购买记录查看详情。')).toBeVisible();
+    await expect(page.getByRole('heading', {name: '支付成功，NekoPass 已开通！'})).toHaveCount(0);
 });

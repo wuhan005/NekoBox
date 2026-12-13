@@ -229,6 +229,8 @@ export interface SubscriptionOrder {
   createdAt: string;
   /** Currency is the ISO 4217 display currency code. */
   currency: string;
+  /** EndsAt is the RFC3339 timestamp when the granted membership period ends. */
+  endsAt?: string;
   /** ID is the order request identifier. */
   id: string;
   /** PaidAt is the RFC3339 timestamp when payment was confirmed. */
@@ -239,6 +241,8 @@ export interface SubscriptionOrder {
   planCode: string;
   /** RefundedAt is the RFC3339 timestamp when a full refund was recorded. */
   refundedAt?: string;
+  /** StartsAt is the RFC3339 timestamp when the granted membership period begins. */
+  startsAt?: string;
   /** Status is the current lifecycle state of the order. */
   status: "pending" | "paid" | "canceled" | "expired" | "refunded";
   /** Units is the number of billing periods purchased. */

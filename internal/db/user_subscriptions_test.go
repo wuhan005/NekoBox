@@ -67,6 +67,22 @@ func TestSubscriptionPeriods(t *testing.T) {
 	require.WithinDuration(t, threeMonthsEnd, periods[1].StartsAt, 0)
 	require.WithinDuration(t, twoYearsEnd, periods[1].EndsAt, 0)
 
+	windows, err := userSubscriptions.ListPeriodsByCreemOrderIDs(ctx, user.ID, []string{"ord_month", "ord_year", "ord_missing"})
+	require.NoError(t, err)
+	require.Len(t, windows, 2)
+	require.WithinDuration(t, paid, windows["ord_month"].StartsAt, 0)
+	require.WithinDuration(t, threeMonthsEnd, windows["ord_month"].EndsAt, 0)
+	require.WithinDuration(t, threeMonthsEnd, windows["ord_year"].StartsAt, 0)
+	require.WithinDuration(t, twoYearsEnd, windows["ord_year"].EndsAt, 0)
+
+	emptyWindows, err := userSubscriptions.ListPeriodsByCreemOrderIDs(ctx, user.ID, nil)
+	require.NoError(t, err)
+	require.Empty(t, emptyWindows)
+
+	otherUserWindows, err := userSubscriptions.ListPeriodsByCreemOrderIDs(ctx, user.ID+999, []string{"ord_month"})
+	require.NoError(t, err)
+	require.Empty(t, otherUserWindows)
+
 	passFeatures := map[string]any{
 		AvatarBadgeFeature: datatypes.JSON("true"),
 		MaxImagesFeature:   datatypes.JSON("9"),

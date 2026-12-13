@@ -30,6 +30,10 @@ type SubscriptionOrder struct {
 	CreatedAt string `json:"createdAt"`
 	// PaidAt is the RFC3339 timestamp when payment was confirmed.
 	PaidAt *string `json:"paidAt,omitempty"`
+	// StartsAt is the RFC3339 timestamp when the granted membership period begins.
+	StartsAt *string `json:"startsAt,omitempty"`
+	// EndsAt is the RFC3339 timestamp when the granted membership period ends.
+	EndsAt *string `json:"endsAt,omitempty"`
 	// CanceledAt is the RFC3339 timestamp when the user canceled the pending order.
 	CanceledAt *string `json:"canceledAt,omitempty"`
 	// RefundedAt is the RFC3339 timestamp when a full refund was recorded.

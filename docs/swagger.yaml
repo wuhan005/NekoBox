@@ -464,6 +464,10 @@ definitions:
       currency:
         description: Currency is the ISO 4217 display currency code.
         type: string
+      endsAt:
+        description: EndsAt is the RFC3339 timestamp when the granted membership period
+          ends.
+        type: string
       id:
         description: ID is the order request identifier.
         type: string
@@ -481,6 +485,10 @@ definitions:
         type: string
       refundedAt:
         description: RefundedAt is the RFC3339 timestamp when a full refund was recorded.
+        type: string
+      startsAt:
+        description: StartsAt is the RFC3339 timestamp when the granted membership
+          period begins.
         type: string
       status:
         description: Status is the current lifecycle state of the order.

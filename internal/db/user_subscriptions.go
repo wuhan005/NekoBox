@@ -13,9 +13,16 @@ const MaxSubscriptionGrantUnits = 1000
 
 var UserSubscriptions UserSubscriptionsStore
 
+type SubscriptionPeriodWindow struct {
+	StartsAt time.Time
+	EndsAt   time.Time
+}
+
 type UserSubscriptionsStore interface {
 	// Grant adds units billing periods after the latest period that has not been refunded for any plan sharing its code.
 	Grant(ctx context.Context, userID uint, plan Subscription, units int, orderID string, paidAt time.Time) error
+	// ListPeriodsByCreemOrderIDs returns the granted validity windows indexed by Creem order ID for the given user.
+	ListPeriodsByCreemOrderIDs(ctx context.Context, userID uint, creemOrderIDs []string) (map[string]SubscriptionPeriodWindow, error)
 }
 
 func NewUserSubscriptionsStore(db *gorm.DB) UserSubscriptionsStore {
@@ -82,4 +89,28 @@ func (db *userSubscriptions) Grant(ctx context.Context, userID uint, plan Subscr
 			StartsAt: startsAt.UTC(), EndsAt: endsAt.UTC(),
 		}).Error
 	})
+}
+
+func (db *userSubscriptions) ListPeriodsByCreemOrderIDs(ctx context.Context, userID uint, creemOrderIDs []string) (map[string]SubscriptionPeriodWindow, error) {
+	periods := make(map[string]SubscriptionPeriodWindow)
+	if len(creemOrderIDs) == 0 {
+		return periods, nil
+	}
+
+	var rows []UserSubscription
+	if err := db.WithContext(ctx).
+		Select("creem_order_id", "starts_at", "ends_at").
+		Where("user_id = ? AND creem_order_id IN ?", userID, creemOrderIDs).
+		Find(&rows).Error; err != nil {
+		return nil, errors.Wrap(err, "list user subscription periods by Creem order IDs")
+	}
+
+	for _, row := range rows {
+		periods[row.CreemOrderID] = SubscriptionPeriodWindow{
+			StartsAt: row.StartsAt.UTC(),
+			EndsAt:   row.EndsAt.UTC(),
+		}
+	}
+
+	return periods, nil
 }

@@ -34,9 +34,10 @@
               {{ t(`pass.orders.status.${order.status}`) }}
             </span>
           </div>
+          <div v-if="order.startsAt && order.endsAt" class="pass-order-validity">
+            {{ t('pass.orders.validityPeriod', {start: formatOrderTime(order.startsAt), end: formatOrderTime(order.endsAt)}) }}
+          </div>
           <div class="pass-order-meta uk-text-meta">
-            <span>{{ formatOrderTime(order.createdAt) }}</span>
-            <span aria-hidden="true">·</span>
             <span class="pass-order-id">{{ order.id }}</span>
           </div>
         </div>
@@ -149,12 +150,16 @@ async function loadOrders(silent = false) {
 
 async function syncOrder(orderID: string) {
   if (orderActions.value[orderID] || !authStore.isSignedIn) return
+  const previousStatus = orders.value.find(item => item.id === orderID)?.status
   setOrderAction(orderID, 'sync')
 
   try {
     const {data} = await api.subscription.syncSubscriptionOrder(orderID, {signal: controller.signal})
     if (controller.signal.aborted || !authStore.isSignedIn) return
     orders.value = orders.value.map(item => item.id === data.id ? data : item)
+    if (previousStatus === 'pending' && data.status === 'paid') {
+      ToastSuccess(t('pass.checkoutResult.paidTitle'))
+    }
   } catch {
     // Errors are surfaced by the API interceptor.
   } finally {
@@ -253,6 +258,14 @@ onMounted(() => {
 .pass-order-plan {
   font-weight: 500;
   color: #333;
+}
+
+.pass-order-validity {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #444;
+  font-variant-numeric: tabular-nums;
 }
 
 .pass-order-meta {

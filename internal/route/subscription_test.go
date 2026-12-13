@@ -447,4 +447,48 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	var syncedPeriod db.UserSubscription
 	require.NoError(t, database.Where("creem_order_id = ?", "ord_synced").Take(&syncedPeriod).Error)
 	require.Equal(t, user.ID, syncedPeriod.UserID)
+	require.NotNil(t, syncedOrder.Data.StartsAt)
+	require.NotNil(t, syncedOrder.Data.EndsAt)
+	require.Equal(t, syncedPeriod.StartsAt.UTC().Format(time.RFC3339), *syncedOrder.Data.StartsAt)
+	require.Equal(t, syncedPeriod.EndsAt.UTC().Format(time.RFC3339), *syncedOrder.Data.EndsAt)
+
+	// Re-syncing an already-paid order and listing orders both include validity windows for paid orders only.
+	resyncPaid := send(http.MethodPost, "/api/subscription/orders/"+multiUnitOrderID+"/sync", auth.Data.SessionID, "", "")
+	require.Equal(t, http.StatusOK, resyncPaid.Code, resyncPaid.Body.String())
+	require.NoError(t, json.Unmarshal(resyncPaid.Body.Bytes(), &syncedOrder))
+	require.NotNil(t, syncedOrder.Data.StartsAt)
+	require.NotNil(t, syncedOrder.Data.EndsAt)
+	require.Equal(t, syncedPeriod.StartsAt.UTC().Format(time.RFC3339), *syncedOrder.Data.StartsAt)
+	require.Equal(t, syncedPeriod.EndsAt.UTC().Format(time.RFC3339), *syncedOrder.Data.EndsAt)
+
+	listedAfterPay := send(http.MethodGet, "/api/subscription/orders", auth.Data.SessionID, "", "")
+	require.Equal(t, http.StatusOK, listedAfterPay.Code, listedAfterPay.Body.String())
+	require.NoError(t, json.Unmarshal(listedAfterPay.Body.Bytes(), &orderList))
+	byID := make(map[string]response.SubscriptionOrder, len(orderList.Data.Orders))
+	for _, item := range orderList.Data.Orders {
+		byID[item.ID] = item
+	}
+	require.NotNil(t, byID[multiUnitOrderID].StartsAt)
+	require.NotNil(t, byID[multiUnitOrderID].EndsAt)
+	require.Equal(t, syncedPeriod.StartsAt.UTC().Format(time.RFC3339), *byID[multiUnitOrderID].StartsAt)
+	require.Equal(t, syncedPeriod.EndsAt.UTC().Format(time.RFC3339), *byID[multiUnitOrderID].EndsAt)
+	require.Nil(t, byID[firstOrderID].StartsAt)
+	require.Nil(t, byID[firstOrderID].EndsAt)
+
+	// Refunded orders omit validity windows once revoked.
+	sendWebhook(refund("ord_synced", "succeeded", priceCents*3))
+	listedAfterRefund := send(http.MethodGet, "/api/subscription/orders", auth.Data.SessionID, "", "")
+	require.Equal(t, http.StatusOK, listedAfterRefund.Code, listedAfterRefund.Body.String())
+	var refundedList struct{ Data response.SubscriptionOrderList }
+	require.NoError(t, json.Unmarshal(listedAfterRefund.Body.Bytes(), &refundedList))
+	foundRefunded := false
+	for _, item := range refundedList.Data.Orders {
+		if item.ID == multiUnitOrderID {
+			foundRefunded = true
+			require.Equal(t, "refunded", item.Status)
+			require.Nil(t, item.StartsAt)
+			require.Nil(t, item.EndsAt)
+		}
+	}
+	require.True(t, foundRefunded)
 }

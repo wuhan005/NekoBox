@@ -184,9 +184,15 @@ func (*SubscriptionHandler) ListOrders(ctx context.Context) error {
 		return ctx.ServerError()
 	}
 
+	periods, err := loadSubscriptionOrderPeriods(requestContext, ctx.User.ID, orders, now)
+	if err != nil {
+		logrus.WithContext(requestContext).WithError(err).Error("Failed to load subscription order periods")
+		return ctx.ServerError()
+	}
+
 	items := make([]response.SubscriptionOrder, 0, len(orders))
 	for _, order := range orders {
-		items = append(items, toSubscriptionOrderResponse(order, now))
+		items = append(items, toSubscriptionOrderResponse(order, periods, now))
 	}
 
 	return ctx.Success(response.SubscriptionOrderList{Orders: items})
@@ -220,7 +226,13 @@ func (h *SubscriptionHandler) SyncOrder(ctx context.Context) error {
 
 	now := time.Now().UTC()
 	if order.Status != db.SubscriptionOrderStatusPending {
-		return ctx.Success(toSubscriptionOrderResponse(order, now))
+		periods, err := loadSubscriptionOrderPeriods(requestContext, ctx.User.ID, []db.SubscriptionOrder{order}, now)
+		if err != nil {
+			logrus.WithContext(requestContext).WithError(err).Error("Failed to load subscription order period")
+			return ctx.ServerError()
+		}
+
+		return ctx.Success(toSubscriptionOrderResponse(order, periods, now))
 	}
 
 	if conf.Creem.Ready() && order.CreemCheckoutID != "" {
@@ -266,7 +278,14 @@ func (h *SubscriptionHandler) SyncOrder(ctx context.Context) error {
 		return ctx.ServerError()
 	}
 
-	return ctx.Success(toSubscriptionOrderResponse(updated, time.Now().UTC()))
+	updatedAt := time.Now().UTC()
+	periods, err := loadSubscriptionOrderPeriods(requestContext, ctx.User.ID, []db.SubscriptionOrder{updated}, updatedAt)
+	if err != nil {
+		logrus.WithContext(requestContext).WithError(err).Error("Failed to load subscription order period")
+		return ctx.ServerError()
+	}
+
+	return ctx.Success(toSubscriptionOrderResponse(updated, periods, updatedAt))
 }
 
 // CancelOrder cancels a pending subscription order belonging to the signed-in user.
@@ -299,7 +318,7 @@ func (*SubscriptionHandler) CancelOrder(ctx context.Context) error {
 		return ctx.ServerError()
 	}
 
-	return ctx.Success(toSubscriptionOrderResponse(order, now))
+	return ctx.Success(toSubscriptionOrderResponse(order, nil, now))
 }
 
 // DeleteOrder hides a canceled subscription order from the signed-in user's purchase history.
@@ -375,7 +394,25 @@ func fulfillPaidOrder(ctx stdctx.Context, order db.SubscriptionOrder, checkout c
 	})
 }
 
-func toSubscriptionOrderResponse(order db.SubscriptionOrder, now time.Time) response.SubscriptionOrder {
+func loadSubscriptionOrderPeriods(ctx stdctx.Context, userID uint, orders []db.SubscriptionOrder, now time.Time) (map[string]db.SubscriptionPeriodWindow, error) {
+	if db.UserSubscriptions == nil || len(orders) == 0 {
+		return nil, nil
+	}
+
+	creemOrderIDs := make([]string, 0, len(orders))
+	for _, order := range orders {
+		if order.EffectiveStatus(now) == db.SubscriptionOrderStatusPaid && order.CreemOrderID != "" {
+			creemOrderIDs = append(creemOrderIDs, order.CreemOrderID)
+		}
+	}
+	if len(creemOrderIDs) == 0 {
+		return nil, nil
+	}
+
+	return db.UserSubscriptions.ListPeriodsByCreemOrderIDs(ctx, userID, creemOrderIDs)
+}
+
+func toSubscriptionOrderResponse(order db.SubscriptionOrder, periods map[string]db.SubscriptionPeriodWindow, now time.Time) response.SubscriptionOrder {
 	status := order.EffectiveStatus(now)
 	resp := response.SubscriptionOrder{
 		ID:          order.RequestID,
@@ -395,6 +432,15 @@ func toSubscriptionOrderResponse(order db.SubscriptionOrder, now time.Time) resp
 	if order.PaidAt != nil {
 		formatted := order.PaidAt.UTC().Format(time.RFC3339)
 		resp.PaidAt = &formatted
+	}
+
+	if status == db.SubscriptionOrderStatusPaid && order.CreemOrderID != "" {
+		if period, ok := periods[order.CreemOrderID]; ok {
+			startsAt := period.StartsAt.UTC().Format(time.RFC3339)
+			endsAt := period.EndsAt.UTC().Format(time.RFC3339)
+			resp.StartsAt = &startsAt
+			resp.EndsAt = &endsAt
+		}
 	}
 
 	if order.CanceledAt != nil {
