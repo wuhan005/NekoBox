@@ -202,6 +202,25 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	expectedUnits = 1
 	billingType = "recurring"
 	require.Equal(t, http.StatusBadGateway, send(http.MethodPost, checkoutPath, auth.Data.SessionID, passCheckoutBody, "").Code)
+
+	// CNY display price with separate USD Creem settlement price.
+	billingType = "onetime"
+	yearlyPlan, err := db.Subscriptions.ByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodYear)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Subscriptions.LinkCreemProduct(ctx, yearlyPlan.ID, db.LinkCreemProductOptions{
+		ProductID: "prod_pass_year", Currency: "USD", PriceCents: 1482, Enable: true,
+	}))
+
+	expectedProduct, creemPriceCents, creemCurrency = "prod_pass_year", 1482, "USD"
+	require.Equal(t, response.SubscriptionPrice{Period: "year", Enabled: true, Currency: "CNY", PriceCents: 9900, MaxUnits: 1}, getPlan().Prices[1])
+
+	yearlyCheckout := send(http.MethodPost, checkoutPath, auth.Data.SessionID, `{"code":"neko_pass","period":"year"}`, "")
+	require.Equal(t, http.StatusOK, yearlyCheckout.Code, yearlyCheckout.Body.String())
+
+	creemPriceCents = 1483
+	require.Equal(t, http.StatusBadGateway, send(http.MethodPost, checkoutPath, auth.Data.SessionID, `{"code":"neko_pass","period":"year"}`, "").Code)
+
 	billingType, expectedProduct = "onetime", otherProductID
 	creemPriceCents, creemCurrency = otherPlan.PriceCents, otherPlan.Currency
 	otherCheckout := send(http.MethodPost, checkoutPath, auth.Data.SessionID, `{"code":"other_plan","period":"month"}`, "")

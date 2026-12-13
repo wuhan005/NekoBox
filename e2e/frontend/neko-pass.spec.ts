@@ -5,7 +5,7 @@ import {holdNextRequest, mockFrontend, mockFrontendRoutes, profile, respond} fro
 const mockPassPlan = (page: Page, prices: Record<string, unknown>[]) =>
     page.route('**/api/subscription/plans/neko_pass', route => respond(route, {code: 'neko_pass', prices}));
 
-test('Neko Pass shows the prices, duration stepper, and yearly value hint before Creem is ready', async ({page, baseURL}) => {
+test('NekoPass shows the prices, duration stepper, and yearly value hint before Creem is ready', async ({page, baseURL}) => {
     await mockFrontend({page, baseURL});
     await mockPassPlan(page, [
         {period: 'month', enabled: false, priceCents: 990, currency: 'CNY', maxUnits: 12},
@@ -59,7 +59,7 @@ test('Neko Pass shows the prices, duration stepper, and yearly value hint before
     await expect(page.getByRole('button', {name: '开通 NekoPass'})).toHaveCount(0);
 });
 
-test('Neko Pass hides the period switch for a single price', async ({page, baseURL}) => {
+test('NekoPass hides the period switch for a single price', async ({page, baseURL}) => {
     await mockFrontend({page, baseURL});
     await mockPassPlan(page, [{period: 'year', enabled: true, priceCents: 9900, currency: 'CNY'}]);
 
@@ -69,7 +69,7 @@ test('Neko Pass hides the period switch for a single price', async ({page, baseU
     await expect(page.getByRole('button', {name: '开通 NekoPass'})).toBeVisible();
 });
 
-test('Neko Pass asks for a refresh when the plan fails to load', async ({page, baseURL}) => {
+test('NekoPass asks for a refresh when the plan fails to load', async ({page, baseURL}) => {
     await mockFrontend({page, baseURL});
     await page.route('**/api/subscription/plans/neko_pass', route => route.fulfill({status: 500, body: '{}'}));
 
@@ -78,7 +78,7 @@ test('Neko Pass asks for a refresh when the plan fails to load', async ({page, b
     await expect(page.getByRole('button', {name: '开通 NekoPass'})).toHaveCount(0);
 });
 
-test('Neko Pass sends visitors to sign in before checkout', async ({page, baseURL}) => {
+test('NekoPass sends visitors to sign in before checkout', async ({page, baseURL}) => {
     await mockFrontendRoutes({page, baseURL});
     await mockPassPlan(page, [{period: 'month', enabled: true, priceCents: 990, currency: 'CNY'}]);
 
@@ -90,7 +90,7 @@ test('Neko Pass sends visitors to sign in before checkout', async ({page, baseUR
     await expect(page).toHaveURL('/sign-in?to=/pass');
 });
 
-test('Neko Pass restores checkout after a failed request', async ({page, baseURL}) => {
+test('NekoPass restores checkout after a failed request', async ({page, baseURL}) => {
     await mockFrontend({page, baseURL});
     await mockPassPlan(page, [
         {period: 'month', enabled: true, priceCents: 990, currency: 'CNY'},
@@ -128,7 +128,7 @@ test('Neko Pass restores checkout after a failed request', async ({page, baseURL
     expect((await payment).status()).toBe(204);
 });
 
-test('leaving Neko Pass cancels a pending checkout without redirecting or showing an error', async ({page, baseURL}) => {
+test('leaving NekoPass cancels a pending checkout without redirecting or showing an error', async ({page, baseURL}) => {
     await mockFrontend({page, baseURL});
     await mockPassPlan(page, [{period: 'month', enabled: true, priceCents: 990, currency: 'CNY'}]);
     const pending = await holdNextRequest(page, '**/api/subscription/checkout');
@@ -168,7 +168,7 @@ test('an expired session invalidates a pending checkout on the pass page', async
     await expect(page).toHaveURL('/pass');
 });
 
-test('Neko Pass opens Creem checkout and shows the badge on an eligible profile', async ({page, baseURL}) => {
+test('NekoPass opens Creem checkout and shows the badge on an eligible profile', async ({page, baseURL}) => {
     await mockFrontend({page, baseURL});
     await mockPassPlan(page, [
         {period: 'month', enabled: true, priceCents: 1250, currency: 'USD'},
@@ -204,7 +204,7 @@ test('Neko Pass opens Creem checkout and shows the badge on an eligible profile'
     await page.route('**/api/users/alice/profile', route => respond(route, {...profile('alice'), features}));
     await page.goto('/pass?checkout=returned');
     await page.getByRole('link', {name: '查看我的提问箱'}).click();
-    const badge = page.getByRole('img', {name: 'Neko Pass 会员'});
+    const badge = page.getByRole('img', {name: 'NekoPass 会员'});
     for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({colorScheme});
         await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);

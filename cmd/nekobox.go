@@ -22,6 +22,7 @@ func main() {
 		cmd.Web,
 		cmd.Censor,
 		cmd.Uid,
+		cmd.Creem,
 	}
 
 	if err := app.Run(os.Args); err != nil {

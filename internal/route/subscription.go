@@ -117,9 +117,11 @@ func (h *SubscriptionHandler) Checkout(ctx context.Context, f form.CheckoutSubsc
 	if product.ID != productID || product.BillingType != creem.BillingTypeOneTime {
 		return creemCheckoutError(ctx, errors.New("subscription must use a one-time Creem product"))
 	}
-	if product.PriceCents != plan.PriceCents || product.Currency != plan.Currency {
+
+	expectedCurrency, expectedPriceCents := plan.ExpectedCreemPrice()
+	if product.PriceCents != expectedPriceCents || product.Currency != expectedCurrency {
 		return creemCheckoutError(ctx, errors.Errorf("Creem price %d %s cents does not match subscription price %d %s cents",
-			product.PriceCents, product.Currency, plan.PriceCents, plan.Currency))
+			product.PriceCents, product.Currency, expectedPriceCents, expectedCurrency))
 	}
 
 	// A signed reference also protects account attribution on shared Creem payment links.

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createHmac, randomUUID } from 'node:crypto';
 
-test('Neko Pass lists the seeded plans before they are enabled for purchase', async ({ page }) => {
+test('NekoPass lists the seeded plans before they are enabled for purchase', async ({ page }) => {
     await page.goto('/pass');
     await expect(page.getByText('¥9.9', {exact: true})).toBeVisible();
     await expect(page.getByRole('button', {name: '即将上线'})).toBeDisabled();

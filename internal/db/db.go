@@ -55,7 +55,7 @@ func Init(typ, dsn string) (*gorm.DB, error) {
 	SubscriptionFeatures = NewSubscriptionFeaturesStore(db)
 
 	if err := Subscriptions.SeedNekoPass(context.Background()); err != nil {
-		return nil, errors.Wrap(err, "seed Neko Pass")
+		return nil, errors.Wrap(err, "seed NekoPass")
 	}
 
 	if err := db.Use(otelgorm.NewPlugin(

@@ -86,9 +86,6 @@
             <RouterLink v-else class="uk-button uk-button-primary uk-width-1-1" :to="{name: 'sign-in', query: {to: '/pass'}}">
               {{ t('pass.signInToSubscribe') }}
             </RouterLink>
-            <p class="uk-text-meta uk-text-center uk-margin-small-top">
-              <span uk-icon="icon: lock; ratio: 0.8"></span> {{ t('pass.poweredByCreem') }}
-            </p>
           </template>
           <button v-else-if="passUnavailable" type="button" class="uk-button uk-button-default uk-width-1-1" disabled>
             {{ t('pass.comingSoon') }}

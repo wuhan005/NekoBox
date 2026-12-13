@@ -35,6 +35,49 @@ func TestClientGetProduct(t *testing.T) {
 	}
 }
 
+func TestClientCreateProduct(t *testing.T) {
+	want := CreateProductOptions{
+		Name:              "NekoPass (Monthly)",
+		Description:       "One-time payment for 1 month of NekoPass.",
+		PriceCents:        148,
+		Currency:          "USD",
+		BillingType:       BillingTypeOneTime,
+		TaxMode:           TaxModeInclusive,
+		TaxCategory:       TaxCategorySaaS,
+		DefaultSuccessURL: "https://box.example/pass?checkout=returned",
+	}
+
+	client := NewClient("creem_test_example", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		require.Equal(t, http.MethodPost, r.Method)
+		require.Equal(t, "https://test-api.creem.io/v1/products", r.URL.String())
+		require.Equal(t, "application/json", r.Header.Get("Content-Type"))
+
+		rawBody, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.NotContains(t, string(rawBody), "billing_period")
+
+		var opts CreateProductOptions
+		require.NoError(t, json.Unmarshal(rawBody, &opts))
+		require.Equal(t, want, opts)
+
+		return &http.Response{StatusCode: http.StatusCreated, Body: io.NopCloser(strings.NewReader(
+			`{"id":"prod_new","name":"NekoPass (Monthly)","billing_type":"onetime","price":148,"currency":"USD"}`))}, nil
+	}))
+
+	product, err := client.CreateProduct(t.Context(), want)
+	require.NoError(t, err)
+	require.Equal(t, Product{
+		ID: "prod_new", Name: "NekoPass (Monthly)", BillingType: BillingTypeOneTime, PriceCents: 148, Currency: "USD",
+	}, product)
+
+	missingIDClient := NewClient("creem_test_example", roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"billing_type":"onetime"}`))}, nil
+	}))
+
+	_, err = missingIDClient.CreateProduct(t.Context(), want)
+	require.ErrorContains(t, err, "product ID")
+}
+
 func TestClientCreateCheckout(t *testing.T) {
 	want := CreateCheckoutOptions{
 		ProductID: "prod_pass", Units: 3, SuccessURL: "https://box.example/pass?checkout=returned",

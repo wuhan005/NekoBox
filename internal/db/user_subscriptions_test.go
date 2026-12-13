@@ -84,6 +84,7 @@ func TestSubscriptionPeriods(t *testing.T) {
 
 	require.NoError(t, database.Model(&monthly).Update("creem_product_id", "prod_test").Error)
 	require.NoError(t, subscriptions.SeedNekoPass(ctx))
+
 	updated, err := subscriptions.ByCreemProductID(ctx, "prod_test")
 	require.NoError(t, err)
 	require.Equal(t, monthly.ID, updated.ID)
@@ -124,22 +125,70 @@ func TestQuestionImageLimit(t *testing.T) {
 
 func TestSubscriptionCanPurchase(t *testing.T) {
 	for _, tt := range []struct {
-		name, currency, productID string
-		period                    SubscriptionPeriod
-		priceCents                int64
-		enabled, want             bool
+		name, currency, creemCurrency, productID string
+		period                                   SubscriptionPeriod
+		priceCents, creemPriceCents              int64
+		enabled, want                            bool
 	}{
-		{"available", "CNY", "prod_pass", SubscriptionPeriodMonth, 990, true, true},
-		{"disabled", "CNY", "prod_pass", SubscriptionPeriodMonth, 990, false, false},
-		{"unlinked", "CNY", "", SubscriptionPeriodMonth, 990, true, false},
-		{"unsupported period", "CNY", "prod_pass", "week", 990, true, false},
-		{"nonpositive price", "CNY", "prod_pass", SubscriptionPeriodMonth, 0, true, false},
-		{"invalid currency", "???", "prod_pass", SubscriptionPeriodMonth, 990, true, false},
-		{"noncanonical currency", "cny", "prod_pass", SubscriptionPeriodMonth, 990, true, false},
+		{"available", "CNY", "", "prod_pass", SubscriptionPeriodMonth, 990, 0, true, true},
+		{"available with separate Creem USD price", "CNY", "USD", "prod_pass", SubscriptionPeriodMonth, 990, 148, true, true},
+		{"disabled", "CNY", "", "prod_pass", SubscriptionPeriodMonth, 990, 0, false, false},
+		{"unlinked", "CNY", "", "", SubscriptionPeriodMonth, 990, 0, true, false},
+		{"unsupported period", "CNY", "", "prod_pass", "week", 990, 0, true, false},
+		{"nonpositive price", "CNY", "", "prod_pass", SubscriptionPeriodMonth, 0, 0, true, false},
+		{"invalid currency", "???", "", "prod_pass", SubscriptionPeriodMonth, 990, 0, true, false},
+		{"noncanonical currency", "cny", "", "prod_pass", SubscriptionPeriodMonth, 990, 0, true, false},
+		{"missing Creem price with Creem currency set", "CNY", "USD", "prod_pass", SubscriptionPeriodMonth, 990, 0, true, false},
+		{"missing Creem currency with Creem price set", "CNY", "", "prod_pass", SubscriptionPeriodMonth, 990, 148, true, false},
+		{"invalid Creem currency", "CNY", "usd", "prod_pass", SubscriptionPeriodMonth, 990, 148, true, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			plan := Subscription{Period: tt.period, PriceCents: tt.priceCents, Currency: tt.currency, Enabled: tt.enabled, CreemProductID: tt.productID}
+			plan := Subscription{
+				Period: tt.period, PriceCents: tt.priceCents, Currency: tt.currency,
+				CreemCurrency: tt.creemCurrency, CreemPriceCents: tt.creemPriceCents,
+				Enabled: tt.enabled, CreemProductID: tt.productID,
+			}
 			require.Equal(t, tt.want, plan.CanPurchase())
 		})
 	}
+}
+
+func TestLinkCreemProduct(t *testing.T) {
+	database, _ := newTestDB(t)
+	subscriptions := NewSubscriptionsStore(database)
+	ctx := context.Background()
+	require.NoError(t, subscriptions.SeedNekoPass(ctx))
+
+	monthly, err := subscriptions.ByCodeAndPeriod(ctx, NekoPassCode, SubscriptionPeriodMonth)
+	require.NoError(t, err)
+
+	require.Error(t, subscriptions.LinkCreemProduct(ctx, monthly.ID, LinkCreemProductOptions{Currency: "USD", PriceCents: 148}))
+	require.Error(t, subscriptions.LinkCreemProduct(ctx, monthly.ID, LinkCreemProductOptions{ProductID: "prod_m", Currency: "usd", PriceCents: 148}))
+	require.ErrorIs(t, subscriptions.LinkCreemProduct(ctx, 999999, LinkCreemProductOptions{ProductID: "prod_m", Currency: "USD", PriceCents: 148}), ErrSubscriptionNotExist)
+
+	require.NoError(t, subscriptions.LinkCreemProduct(ctx, monthly.ID, LinkCreemProductOptions{
+		ProductID: "prod_month", Currency: "USD", PriceCents: 148, Enable: false,
+	}))
+
+	linked, err := subscriptions.ByCodeAndPeriod(ctx, NekoPassCode, SubscriptionPeriodMonth)
+	require.NoError(t, err)
+	require.Equal(t, "prod_month", linked.CreemProductID)
+	require.Equal(t, "USD", linked.CreemCurrency)
+	require.Equal(t, int64(148), linked.CreemPriceCents)
+	require.Equal(t, "CNY", linked.Currency)
+	require.Equal(t, int64(990), linked.PriceCents)
+	require.False(t, linked.Enabled)
+
+	cur, cents := linked.ExpectedCreemPrice()
+	require.Equal(t, "USD", cur)
+	require.Equal(t, int64(148), cents)
+
+	require.NoError(t, subscriptions.LinkCreemProduct(ctx, monthly.ID, LinkCreemProductOptions{
+		ProductID: "prod_month", Currency: "USD", PriceCents: 148, Enable: true,
+	}))
+
+	enabled, err := subscriptions.ByCodeAndPeriod(ctx, NekoPassCode, SubscriptionPeriodMonth)
+	require.NoError(t, err)
+	require.True(t, enabled.Enabled)
+	require.True(t, enabled.CanPurchase())
 }

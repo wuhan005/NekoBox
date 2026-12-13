@@ -8,7 +8,7 @@ for (const {action, domain, path, endpoint, submit} of [
     {action: 'ask', domain: 'bob', path: '/@bob', endpoint: '/api/users/bob/questions', submit: '发送提问'},
     {action: 'answer', domain: 'alice', path: '/@alice/1', endpoint: '/api/mine/questions/1/answer', submit: '更新回答'},
 ]) {
-    test(`Neko Pass members can ${action} with multiple images and retry in order`, async ({page, baseURL}) => {
+    test(`NekoPass members can ${action} with multiple images and retry in order`, async ({page, baseURL}) => {
         await mockFrontend({page, baseURL});
         await page.route(`**/api/users/${domain}/profile`, route => respond(route, {
             ...profile(domain), viewerImageLimit: 9,

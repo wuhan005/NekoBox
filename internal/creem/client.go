@@ -13,7 +13,12 @@ import (
 	"time"
 )
 
-const BillingTypeOneTime = "onetime"
+const (
+	BillingTypeOneTime = "onetime"
+	TaxModeInclusive   = "inclusive"
+	TaxModeExclusive   = "exclusive"
+	TaxCategorySaaS    = "saas"
+)
 
 type Client struct {
 	apiKey  string
@@ -41,16 +46,10 @@ func NewClient(apiKey string, transport http.RoundTripper) *Client {
 
 type Product struct {
 	ID          string `json:"id"`
+	Name        string `json:"name,omitempty"`
 	BillingType string `json:"billing_type"`
 	PriceCents  int64  `json:"price"`
 	Currency    string `json:"currency"`
-}
-
-type CreateCheckoutOptions struct {
-	ProductID  string            `json:"product_id"`
-	Units      int               `json:"units,omitempty"`
-	SuccessURL string            `json:"success_url"`
-	Metadata   map[string]string `json:"metadata,omitempty"`
 }
 
 type Checkout struct {
@@ -63,15 +62,49 @@ func (c *Client) GetProduct(ctx context.Context, productID string) (Product, err
 	return product, err
 }
 
+type CreateProductOptions struct {
+	Name              string `json:"name"`
+	Description       string `json:"description,omitempty"`
+	PriceCents        int64  `json:"price"`
+	Currency          string `json:"currency"`
+	BillingType       string `json:"billing_type"`
+	BillingPeriod     string `json:"billing_period,omitempty"`
+	TaxMode           string `json:"tax_mode,omitempty"`
+	TaxCategory       string `json:"tax_category,omitempty"`
+	DefaultSuccessURL string `json:"default_success_url,omitempty"`
+}
+
+func (c *Client) CreateProduct(ctx context.Context, opts CreateProductOptions) (Product, error) {
+	var product Product
+	if err := c.request(ctx, http.MethodPost, "/products", opts, &product); err != nil {
+		return Product{}, err
+	}
+
+	if product.ID == "" {
+		return Product{}, errors.New("creem did not return a product ID")
+	}
+
+	return product, nil
+}
+
+type CreateCheckoutOptions struct {
+	ProductID  string            `json:"product_id"`
+	Units      int               `json:"units,omitempty"`
+	SuccessURL string            `json:"success_url"`
+	Metadata   map[string]string `json:"metadata,omitempty"`
+}
+
 func (c *Client) CreateCheckout(ctx context.Context, opts CreateCheckoutOptions) (Checkout, error) {
 	var checkout Checkout
 	if err := c.request(ctx, http.MethodPost, "/checkouts", opts, &checkout); err != nil {
 		return Checkout{}, err
 	}
+
 	checkoutURL, err := url.Parse(checkout.URL)
 	if err != nil || checkoutURL.Scheme != "https" || checkoutURL.Hostname() == "" || checkoutURL.User != nil {
 		return Checkout{}, errors.New("creem did not return an HTTPS checkout URL")
 	}
+
 	return checkout, nil
 }
 
@@ -84,19 +117,28 @@ func (c *Client) request(ctx context.Context, method, path string, payload, resu
 		}
 		body = bytes.NewReader(encoded)
 	}
+
 	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
 	if err != nil {
 		return err
 	}
 	request.Header.Set("x-api-key", c.apiKey)
 	request.Header.Set("Content-Type", "application/json")
+
 	resp, err := c.http.Do(request)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
+
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		if msg := strings.TrimSpace(string(errBody)); msg != "" {
+			return fmt.Errorf("creem %s returned HTTP %d: %s", method, resp.StatusCode, msg)
+		}
+
 		return fmt.Errorf("creem %s returned HTTP %d", method, resp.StatusCode)
 	}
+
 	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(result)
 }
