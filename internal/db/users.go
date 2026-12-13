@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/wuhan005/NekoBox/internal/conf"
+	"github.com/wuhan005/NekoBox/internal/dbutil"
 	"github.com/wuhan005/NekoBox/internal/i18n"
 )
 
@@ -47,14 +48,16 @@ type users struct {
 	*gorm.DB
 }
 
+// The second part of each unique index is NULL for deactivated accounts.
+// Both databases allow multiple NULLs, so names can be reused after deletion.
 type User struct {
 	gorm.Model
 	UID               string
 	Name              string
 	Password          string
-	Email             string `gorm:"index"`
+	Email             string `gorm:"index:idx_users_email_unique,unique,expression:email\\,(CASE WHEN deleted_at IS NULL THEN 1 END)"`
 	Avatar            string
-	Domain            string `gorm:"index"`
+	Domain            string `gorm:"index:idx_users_domain_unique,unique,expression:domain\\,(CASE WHEN deleted_at IS NULL THEN 1 END)"`
 	Background        string
 	Intro             string
 	Notify            NotifyType
@@ -128,10 +131,6 @@ var (
 )
 
 func (db *users) Create(ctx context.Context, opts CreateUserOptions) error {
-	if err := db.validate(ctx, opts); err != nil {
-		return err
-	}
-
 	lang := ""
 	if i18n.IsSupported(opts.Language) {
 		lang = opts.Language
@@ -150,6 +149,12 @@ func (db *users) Create(ctx context.Context, opts CreateUserOptions) error {
 	newUser.EncodePassword()
 
 	if err := db.WithContext(ctx).Create(newUser).Error; err != nil {
+		switch {
+		case dbutil.IsUniqueViolation(err, "idx_users_email_unique"):
+			return ErrDuplicateEmail
+		case dbutil.IsUniqueViolation(err, "idx_users_domain_unique"):
+			return ErrDuplicateDomain
+		}
 		return errors.Wrap(err, "create user")
 	}
 	return nil
@@ -339,25 +344,5 @@ func (db *users) Deactivate(ctx context.Context, id uint) error {
 	if err := db.WithContext(ctx).Model(&User{}).Delete("id = ?", u.ID).Error; err != nil {
 		return errors.Wrap(err, "delete user")
 	}
-	return nil
-}
-
-func (db *users) validate(ctx context.Context, opts CreateUserOptions) error {
-	if err := db.WithContext(ctx).Model(&User{}).Where("email = ?", opts.Email).First(&User{}).Error; err != nil {
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return errors.Wrap(err, "validate email")
-		}
-	} else {
-		return ErrDuplicateEmail
-	}
-
-	if err := db.WithContext(ctx).Model(&User{}).Where("domain = ?", opts.Domain).First(&User{}).Error; err != nil {
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return errors.Wrap(err, "validate name")
-		}
-	} else {
-		return ErrDuplicateDomain
-	}
-
 	return nil
 }

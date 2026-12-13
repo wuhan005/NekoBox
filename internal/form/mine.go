@@ -14,6 +14,7 @@ type QuestionVisible struct {
 } // @name QuestionVisible
 
 type UpdateProfile struct {
+	// Name is the display name shown on the question box.
 	Name string `json:"name" valid:"required;maxlen:20"`
 	// OldPassword is required only when changing the password.
 	OldPassword string `json:"oldPassword,omitempty"`

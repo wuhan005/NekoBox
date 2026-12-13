@@ -618,8 +618,12 @@
                         "required": true
                     },
                     {
-                        "type": "file",
-                        "description": "Image of the answer, at most 5 MiB",
+                        "type": "array",
+                        "items": {
+                            "type": "file"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Up to viewerImageLimit images, 5 MiB each. New images replace all previous answer images. Omit to keep them.",
                         "name": "images[]",
                         "in": "formData"
                     }
@@ -632,7 +636,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid form, the image is too large, or the answer is blocked",
+                        "description": "Invalid form, too many images, an image is too large, or the answer is blocked",
                         "schema": {
                             "type": "string"
                         }
@@ -1508,8 +1512,12 @@
                         "in": "formData"
                     },
                     {
-                        "type": "file",
-                        "description": "Image of the question, at most 5 MiB",
+                        "type": "array",
+                        "items": {
+                            "type": "file"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Up to viewerImageLimit images, 5 MiB each.",
                         "name": "images[]",
                         "in": "formData"
                     },
@@ -1529,7 +1537,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid form, captcha failed, signing in is required, or the content is blocked",
+                        "description": "Invalid form, captcha failed, signing in is required, too many images, an image is too large, or the content is blocked",
                         "schema": {
                             "type": "string"
                         }
@@ -1614,6 +1622,7 @@
             ],
             "properties": {
                 "latestVersion": {
+                    "description": "LatestVersion is the newest available app version.",
                     "type": "string",
                     "example": "v1.10.0"
                 },
@@ -1627,6 +1636,7 @@
                     "type": "boolean"
                 },
                 "releaseNotes": {
+                    "description": "ReleaseNotes summarizes the changes in the latest version.",
                     "type": "string"
                 },
                 "status": {
@@ -1694,6 +1704,7 @@
                     "type": "string"
                 },
                 "type": {
+                    "description": "Type selects the verification method for this site.",
                     "type": "string",
                     "enum": [
                         "recaptcha",
@@ -1847,12 +1858,14 @@
                     "type": "string"
                 },
                 "questions": {
+                    "description": "Questions lists the received questions on this page.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/MineQuestionsItem"
                     }
                 },
                 "total": {
+                    "description": "Total counts all questions received, including private questions.",
                     "type": "integer"
                 }
             }
@@ -1898,12 +1911,14 @@
                     "type": "string"
                 },
                 "questions": {
+                    "description": "Questions lists the sent questions on this page.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/MineSentQuestionsItem"
                     }
                 },
                 "total": {
+                    "description": "Total counts all questions sent by the signed-in user.",
                     "type": "integer"
                 }
             }
@@ -1921,26 +1936,32 @@
             ],
             "properties": {
                 "content": {
+                    "description": "Content is the original question text.",
                     "type": "string"
                 },
                 "createdAt": {
+                    "description": "CreatedAt records when the question was sent.",
                     "type": "string",
                     "format": "date-time"
                 },
                 "id": {
+                    "description": "ID identifies the question in the recipient's box.",
                     "type": "integer"
                 },
                 "isAnswered": {
+                    "description": "IsAnswered reports whether the recipient has answered.",
                     "type": "boolean"
                 },
                 "isPrivate": {
+                    "description": "IsPrivate reports whether the answer is hidden from the public.",
                     "type": "boolean"
                 },
                 "targetDomain": {
-                    "description": "TargetDomain and TargetName are empty if the receiver no longer exists.",
+                    "description": "TargetDomain is the recipient's box handle, empty if the account no longer exists.",
                     "type": "string"
                 },
                 "targetName": {
+                    "description": "TargetName is the recipient's display name, empty if the account no longer exists.",
                     "type": "string"
                 }
             }
@@ -2013,12 +2034,14 @@
                     "type": "string"
                 },
                 "questions": {
+                    "description": "Questions lists the public questions and answers on this page.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/PageQuestionsItem"
                     }
                 },
                 "total": {
+                    "description": "Total counts the publicly visible answered questions in this box.",
                     "type": "integer"
                 }
             }
@@ -2115,7 +2138,12 @@
             ],
             "properties": {
                 "profile": {
-                    "$ref": "#/definitions/SignInUserProfile"
+                    "description": "Profile contains the signed-in user's public identity and language preference.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/SignInUserProfile"
+                        }
+                    ]
                 },
                 "sessionID": {
                     "description": "SessionID is sent back as the `Authorization: Token \u003csessionID\u003e` header to authenticate the later requests.",
@@ -2303,6 +2331,7 @@
             ],
             "properties": {
                 "name": {
+                    "description": "Name is the display name shown on the question box.",
                     "type": "string"
                 },
                 "newPassword": {
@@ -2341,23 +2370,29 @@
                 "harassmentSetting",
                 "intro",
                 "name",
-                "uid"
+                "uid",
+                "viewerImageLimit"
             ],
             "properties": {
                 "avatar": {
+                    "description": "Avatar is the URL of the owner's avatar.",
                     "type": "string"
                 },
                 "background": {
+                    "description": "Background is the URL of the box background image.",
                     "type": "string"
                 },
                 "domain": {
+                    "description": "Domain is the handle used in the public box URL.",
                     "type": "string"
                 },
                 "features": {
+                    "description": "Features contains the box owner's active subscription benefits.",
                     "type": "object",
                     "additionalProperties": {}
                 },
                 "harassmentSetting": {
+                    "description": "HarassmentSetting controls whether visitors must sign in to ask a question.",
                     "type": "string",
                     "enum": [
                         "none",
@@ -2365,13 +2400,20 @@
                     ]
                 },
                 "intro": {
+                    "description": "Intro is the introduction displayed on the box.",
                     "type": "string"
                 },
                 "name": {
+                    "description": "Name is the display name of the box owner.",
                     "type": "string"
                 },
                 "uid": {
+                    "description": "UID is the public identifier of the box owner.",
                     "type": "string"
+                },
+                "viewerImageLimit": {
+                    "description": "ViewerImageLimit is the number of images the current visitor may attach per question or answer.",
+                    "type": "integer"
                 }
             }
         },

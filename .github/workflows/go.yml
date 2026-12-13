@@ -3,12 +3,16 @@ on:
   push:
     paths:
       - '**.go'
+      - 'conf/app.sample.ini'
+      - 'conf/app.e2e.ini'
       - 'go.mod'
       - 'go.sum'
       - '.github/workflows/go.yml'
   pull_request:
     paths:
       - '**.go'
+      - 'conf/app.sample.ini'
+      - 'conf/app.e2e.ini'
       - 'go.mod'
       - 'go.sum'
       - '.github/workflows/go.yml'

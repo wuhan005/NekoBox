@@ -3,6 +3,7 @@ definitions:
   AppUpdateConfig:
     properties:
       latestVersion:
+        description: LatestVersion is the newest available app version.
         example: v1.10.0
         type: string
       minimumSupportedVersion:
@@ -14,6 +15,7 @@ definitions:
         description: PromptEnabled controls optional update prompts.
         type: boolean
       releaseNotes:
+        description: ReleaseNotes summarizes the changes in the latest version.
         type: string
       status:
         description: Status is required below the minimum, optional below the latest
@@ -65,6 +67,7 @@ definitions:
         description: SiteKey is the public reCAPTCHA site key.
         type: string
       type:
+        description: Type selects the verification method for this site.
         enum:
         - recaptcha
         - go_captcha
@@ -170,10 +173,12 @@ definitions:
           questions.
         type: string
       questions:
+        description: Questions lists the received questions on this page.
         items:
           $ref: '#/definitions/MineQuestionsItem'
         type: array
       total:
+        description: Total counts all questions received, including private questions.
         type: integer
     required:
     - cursor
@@ -207,10 +212,12 @@ definitions:
           questions.
         type: string
       questions:
+        description: Questions lists the sent questions on this page.
         items:
           $ref: '#/definitions/MineSentQuestionsItem'
         type: array
       total:
+        description: Total counts all questions sent by the signed-in user.
         type: integer
     required:
     - cursor
@@ -220,21 +227,28 @@ definitions:
   MineSentQuestionsItem:
     properties:
       content:
+        description: Content is the original question text.
         type: string
       createdAt:
+        description: CreatedAt records when the question was sent.
         format: date-time
         type: string
       id:
+        description: ID identifies the question in the recipient's box.
         type: integer
       isAnswered:
+        description: IsAnswered reports whether the recipient has answered.
         type: boolean
       isPrivate:
+        description: IsPrivate reports whether the answer is hidden from the public.
         type: boolean
       targetDomain:
-        description: TargetDomain and TargetName are empty if the receiver no longer
-          exists.
+        description: TargetDomain is the recipient's box handle, empty if the account
+          no longer exists.
         type: string
       targetName:
+        description: TargetName is the recipient's display name, empty if the account
+          no longer exists.
         type: string
     required:
     - content
@@ -292,10 +306,13 @@ definitions:
           questions.
         type: string
       questions:
+        description: Questions lists the public questions and answers on this page.
         items:
           $ref: '#/definitions/PageQuestionsItem'
         type: array
       total:
+        description: Total counts the publicly visible answered questions in this
+          box.
         type: integer
     required:
     - cursor
@@ -362,7 +379,10 @@ definitions:
   SignInResp:
     properties:
       profile:
-        $ref: '#/definitions/SignInUserProfile'
+        allOf:
+        - $ref: '#/definitions/SignInUserProfile'
+        description: Profile contains the signed-in user's public identity and language
+          preference.
       sessionID:
         description: 'SessionID is sent back as the `Authorization: Token <sessionID>`
           header to authenticate the later requests.'
@@ -499,6 +519,7 @@ definitions:
   UpdateProfile:
     properties:
       name:
+        description: Name is the display name shown on the question box.
         type: string
       newPassword:
         description: NewPassword changes the password if it is not empty.
@@ -523,25 +544,38 @@ definitions:
   UserProfile:
     properties:
       avatar:
+        description: Avatar is the URL of the owner's avatar.
         type: string
       background:
+        description: Background is the URL of the box background image.
         type: string
       domain:
+        description: Domain is the handle used in the public box URL.
         type: string
       features:
         additionalProperties: {}
+        description: Features contains the box owner's active subscription benefits.
         type: object
       harassmentSetting:
+        description: HarassmentSetting controls whether visitors must sign in to ask
+          a question.
         enum:
         - none
         - register_only
         type: string
       intro:
+        description: Intro is the introduction displayed on the box.
         type: string
       name:
+        description: Name is the display name of the box owner.
         type: string
       uid:
+        description: UID is the public identifier of the box owner.
         type: string
+      viewerImageLimit:
+        description: ViewerImageLimit is the number of images the current visitor
+          may attach per question or answer.
+        type: integer
     required:
     - avatar
     - background
@@ -551,6 +585,7 @@ definitions:
     - intro
     - name
     - uid
+    - viewerImageLimit
     type: object
   VerifyCaptcha:
     properties:
@@ -946,10 +981,14 @@ paths:
         name: answer
         required: true
         type: string
-      - description: Image of the answer, at most 5 MiB
+      - collectionFormat: multi
+        description: Up to viewerImageLimit images, 5 MiB each. New images replace
+          all previous answer images. Omit to keep them.
         in: formData
+        items:
+          type: file
         name: images[]
-        type: file
+        type: array
       produces:
       - application/json
       responses:
@@ -958,7 +997,8 @@ paths:
           schema:
             type: string
         "400":
-          description: Invalid form, the image is too large, or the answer is blocked
+          description: Invalid form, too many images, an image is too large, or the
+            answer is blocked
           schema:
             type: string
         "401":
@@ -1556,10 +1596,13 @@ paths:
         in: formData
         name: isPrivate
         type: boolean
-      - description: Image of the question, at most 5 MiB
+      - collectionFormat: multi
+        description: Up to viewerImageLimit images, 5 MiB each.
         in: formData
+        items:
+          type: file
         name: images[]
-        type: file
+        type: array
       - description: Captcha token
         in: formData
         name: captcha
@@ -1573,8 +1616,8 @@ paths:
           schema:
             type: string
         "400":
-          description: Invalid form, captcha failed, signing in is required, or the
-            content is blocked
+          description: Invalid form, captcha failed, signing in is required, too many
+            images, an image is too large, or the content is blocked
           schema:
             type: string
         "404":

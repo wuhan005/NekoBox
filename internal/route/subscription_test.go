@@ -265,7 +265,7 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	}
 	features, err := json.Marshal(profile().Features)
 	require.NoError(t, err)
-	require.JSONEq(t, `{"avatar_badge":true,"nullable_feature":null,"extra_feature":`+extraFeatureValue+`}`, string(features))
+	require.JSONEq(t, `{"avatar_badge":true,"max_images":9,"nullable_feature":null,"extra_feature":`+extraFeatureValue+`}`, string(features))
 
 	var periods []db.UserSubscription
 	require.NoError(t, database.Where("subscription_id = ?", plan.ID).Order("starts_at").Find(&periods).Error)

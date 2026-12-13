@@ -24,7 +24,8 @@ func Init() error {
 
 	var err error
 	File, err = ini.LoadSources(ini.LoadOptions{
-		IgnoreInlineComment: true,
+		SpaceBeforeInlineComment:  true,
+		UnescapeValueDoubleQuotes: true,
 	}, configFile)
 	if err != nil {
 		return errors.Wrapf(err, "parse %q", configFile)

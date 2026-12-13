@@ -11,7 +11,10 @@
  */
 
 export interface AppUpdateConfig {
-  /** @example "v1.10.0" */
+  /**
+   * LatestVersion is the newest available app version.
+   * @example "v1.10.0"
+   */
   latestVersion: string;
   /**
    * MinimumSupportedVersion is the oldest version that can continue without updating.
@@ -20,6 +23,7 @@ export interface AppUpdateConfig {
   minimumSupportedVersion?: string;
   /** PromptEnabled controls optional update prompts. */
   promptEnabled: boolean;
+  /** ReleaseNotes summarizes the changes in the latest version. */
   releaseNotes?: string;
   /** Status is required below the minimum, optional below the latest when prompts are enabled, or none otherwise. It is omitted if no appVersion is supplied. */
   status?: "none" | "optional" | "required";
@@ -42,6 +46,7 @@ export interface CaptchaConfig {
   domain?: string;
   /** SiteKey is the public reCAPTCHA site key. */
   siteKey?: string;
+  /** Type selects the verification method for this site. */
   type: "recaptcha" | "go_captcha";
 }
 
@@ -87,7 +92,9 @@ export interface MineProfile {
 export interface MineQuestions {
   /** Cursor is passed to get the next page, empty if there are no questions. */
   cursor: string;
+  /** Questions lists the received questions on this page. */
   questions: MineQuestionsItem[];
+  /** Total counts all questions received, including private questions. */
   total: number;
 }
 
@@ -103,19 +110,29 @@ export interface MineQuestionsItem {
 export interface MineSentQuestions {
   /** Cursor is passed to get the next page, empty if there are no questions. */
   cursor: string;
+  /** Questions lists the sent questions on this page. */
   questions: MineSentQuestionsItem[];
+  /** Total counts all questions sent by the signed-in user. */
   total: number;
 }
 
 export interface MineSentQuestionsItem {
+  /** Content is the original question text. */
   content: string;
-  /** @format date-time */
+  /**
+   * CreatedAt records when the question was sent.
+   * @format date-time
+   */
   createdAt: string;
+  /** ID identifies the question in the recipient's box. */
   id: number;
+  /** IsAnswered reports whether the recipient has answered. */
   isAnswered: boolean;
+  /** IsPrivate reports whether the answer is hidden from the public. */
   isPrivate: boolean;
-  /** TargetDomain and TargetName are empty if the receiver no longer exists. */
+  /** TargetDomain is the recipient's box handle, empty if the account no longer exists. */
   targetDomain: string;
+  /** TargetName is the recipient's display name, empty if the account no longer exists. */
   targetName: string;
 }
 
@@ -137,7 +154,9 @@ export interface PageQuestion {
 export interface PageQuestions {
   /** Cursor is passed to get the next page, empty if there are no questions. */
   cursor: string;
+  /** Questions lists the public questions and answers on this page. */
   questions: PageQuestionsItem[];
+  /** Total counts the publicly visible answered questions in this box. */
   total: number;
 }
 
@@ -170,6 +189,7 @@ export interface SignIn {
 }
 
 export interface SignInResp {
+  /** Profile contains the signed-in user's public identity and language preference. */
   profile: SignInUserProfile;
   /** SessionID is sent back as the `Authorization: Token <sessionID>` header to authenticate the later requests. */
   sessionID: string;
@@ -230,6 +250,7 @@ export interface UpdateLanguageSettings {
 }
 
 export interface UpdateProfile {
+  /** Name is the display name shown on the question box. */
   name: string;
   /** NewPassword changes the password if it is not empty. */
   newPassword?: string;
@@ -242,14 +263,24 @@ export interface UpdateThemeSettings {
 }
 
 export interface UserProfile {
+  /** Avatar is the URL of the owner's avatar. */
   avatar: string;
+  /** Background is the URL of the box background image. */
   background: string;
+  /** Domain is the handle used in the public box URL. */
   domain: string;
+  /** Features contains the box owner's active subscription benefits. */
   features: Record<string, any>;
+  /** HarassmentSetting controls whether visitors must sign in to ask a question. */
   harassmentSetting: "none" | "register_only";
+  /** Intro is the introduction displayed on the box. */
   intro: string;
+  /** Name is the display name of the box owner. */
   name: string;
+  /** UID is the public identifier of the box owner. */
   uid: string;
+  /** ViewerImageLimit is the number of images the current visitor may attach per question or answer. */
+  viewerImageLimit: number;
 }
 
 export interface VerifyCaptcha {
@@ -290,8 +321,8 @@ export type DeleteQuestionData = string;
 export interface AnswerQuestionPayload {
   /** Answer, at most 1000 characters */
   answer: string;
-  /** Image of the answer, at most 5 MiB */
-  "images[]"?: File;
+  /** Up to viewerImageLimit images, 5 MiB each. New images replace all previous answer images. Omit to keep them. */
+  "images[]"?: File[];
 }
 
 export type AnswerQuestionData = string;
@@ -355,8 +386,8 @@ export interface PostQuestionPayload {
   receiveReplyEmail?: string;
   /** Whether to keep the question private after it is answered */
   isPrivate?: boolean;
-  /** Image of the question, at most 5 MiB */
-  "images[]"?: File;
+  /** Up to viewerImageLimit images, 5 MiB each. */
+  "images[]"?: File[];
   /** Captcha token */
   captcha: string;
 }

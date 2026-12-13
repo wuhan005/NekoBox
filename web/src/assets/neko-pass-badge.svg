@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <title>NekoPass</title>
+  <path fill="#1E87F0" stroke="#C5E3FF" stroke-width="2" stroke-linejoin="round"
+        d="M7 8h21a3.5 3.5 0 0 0 7 0h6a5 5 0 0 1 5 5v22a5 5 0 0 1-5 5h-6a3.5 3.5 0 0 0-7 0H7a5 5 0 0 1-5-5V13a5 5 0 0 1 5-5z"/>
+  <g transform="rotate(-13 17.7 24)">
+    <path fill="#FFE4AD"
+          d="M12.7 22c2.65-2.66 5.2-3.8 8-3.8 4.45 0 7.25 2.5 7.25 5.8s-2.8 5.8-7.25 5.8c-2.8 0-5.35-1.14-8-3.8l-3.61 2.2a1.04 1.04 0 0 1-1.55-1.18L8.6 24l-1.06-3.02a1.04 1.04 0 0 1 1.55-1.18z"/>
+    <circle cx="23.95" cy="22.75" r="1.25" fill="#694333"/>
+    <ellipse cx="23.35" cy="25.65" rx="1.65" ry=".95" fill="#F1A28F"/>
+  </g>
+  <path d="M31.5 16v2m0 5v2m0 5v2" fill="none" stroke="#C5E3FF" stroke-width="1.5" stroke-linecap="round"/>
+  <path fill="#FFDA83" d="M39 19.5q.9 3.6 4.5 4.5-3.6.9-4.5 4.5-.9-3.6-4.5-4.5 3.6-.9 4.5-4.5z"/>
+</svg>

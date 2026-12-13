@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"mime/multipart"
+	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -21,6 +22,58 @@ import (
 	"github.com/wuhan005/NekoBox/internal/conf"
 )
 
+type s3ClientConfig struct {
+	endpoint     string
+	accessID     string
+	accessSecret string
+}
+
+var (
+	s3ClientMu     sync.Mutex
+	cachedS3Config s3ClientConfig
+	cachedS3Client *s3.Client
+)
+
+func getS3Client(ctx context.Context) (*s3.Client, error) {
+	cfgKey := s3ClientConfig{
+		endpoint:     conf.Upload.ImageEndpoint,
+		accessID:     conf.Upload.ImageAccessID,
+		accessSecret: conf.Upload.ImageAccessSecret,
+	}
+
+	s3ClientMu.Lock()
+	defer s3ClientMu.Unlock()
+	if cachedS3Client != nil && cachedS3Config == cfgKey {
+		return cachedS3Client, nil
+	}
+
+	r2Resolver := aws.EndpointResolverWithOptionsFunc(func(service, region string, options ...interface{}) (aws.Endpoint, error) {
+		return aws.Endpoint{
+			URL:               cfgKey.endpoint,
+			HostnameImmutable: true,
+			Source:            aws.EndpointSourceCustom,
+		}, nil
+	})
+
+	cfg, err := config.LoadDefaultConfig(context.WithoutCancel(ctx),
+		config.WithEndpointResolverWithOptions(r2Resolver),
+		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(cfgKey.accessID, cfgKey.accessSecret, "")),
+		config.WithRegion("auto"),
+	)
+	if err != nil {
+		return nil, errors.Wrap(err, "load config")
+	}
+
+	cachedS3Client = s3.NewFromConfig(cfg)
+	cachedS3Config = cfgKey
+	return cachedS3Client, nil
+}
+
+// ImageURL returns the public CDN URL for an uploaded image.
+func ImageURL(key string) string {
+	return "https://" + conf.Upload.ImageBucketCDNHost + "/" + key
+}
+
 func UploadPictureToS3(file multipart.File, fileHeader *multipart.FileHeader) (string, error) {
 	now := time.Now()
 	year := now.Year()
@@ -29,25 +82,11 @@ func UploadPictureToS3(file multipart.File, fileHeader *multipart.FileHeader) (s
 
 	key := fmt.Sprintf("%s%d/%02d/%02d/%s", PictureKeyPrefix, year, month, day, randstr.Hex(15))
 
-	r2Resolver := aws.EndpointResolverWithOptionsFunc(func(service, region string, options ...interface{}) (aws.Endpoint, error) {
-		return aws.Endpoint{
-			URL:               conf.Upload.ImageEndpoint,
-			HostnameImmutable: true,
-			Source:            aws.EndpointSourceCustom,
-		}, nil
-	})
-
 	ctx := context.Background()
-	cfg, err := config.LoadDefaultConfig(ctx,
-		config.WithEndpointResolverWithOptions(r2Resolver),
-		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(conf.Upload.ImageAccessID, conf.Upload.ImageAccessSecret, "")),
-		config.WithRegion("auto"),
-	)
+	client, err := getS3Client(ctx)
 	if err != nil {
-		return "", errors.Wrap(err, "load config")
+		return "", err
 	}
-
-	client := s3.NewFromConfig(cfg)
 	if err := gadget.Retry(5, func() error {
 		if _, err := client.PutObject(ctx, &s3.PutObjectInput{
 			Bucket:        aws.String(conf.Upload.ImageBucket),
@@ -62,5 +101,5 @@ func UploadPictureToS3(file multipart.File, fileHeader *multipart.FileHeader) (s
 		return "", errors.Wrap(err, "retry 5 times")
 	}
 
-	return fmt.Sprintf("https://%s/%s", conf.Upload.ImageBucketCDNHost, key), nil
+	return ImageURL(key), nil
 }

@@ -8,8 +8,8 @@
         <h4 class="uk-text-center uk-margin-top uk-margin-bottom uk-text-break pre-wrap">
           <Skeleton>{{ question.content }}</Skeleton>
         </h4>
-        <ul v-if="question.questionImageURLs.length > 0" class="uk-thumbnav" uk-margin>
-          <li v-for="(imageURL, index) in question.questionImageURLs" v-bind:key="index" uk-lightbox>
+        <ul v-if="question.questionImageURLs.length > 0" class="uk-thumbnav" uk-margin uk-lightbox>
+          <li v-for="(imageURL, index) in question.questionImageURLs" v-bind:key="index">
             <a :href="imageURL">
               <img class="uk-border-rounded uk-object-fill" :src="imageURL" width="100" height="100"/>
             </a>
@@ -21,8 +21,8 @@
         <p class="uk-text-small uk-text-break pre-wrap">
           <Skeleton>{{ question.answer }}</Skeleton>
         </p>
-        <ul v-if="question.answerImageURLs.length > 0" class="uk-thumbnav" uk-margin>
-          <li v-for="(imageURL, index) in question.answerImageURLs" v-bind:key="index" uk-lightbox>
+        <ul v-if="question.answerImageURLs.length > 0" class="uk-thumbnav" uk-margin uk-lightbox>
+          <li v-for="(imageURL, index) in question.answerImageURLs" v-bind:key="index">
             <a :href="imageURL">
               <img class="uk-border-rounded uk-object-fill" :src="imageURL" width="100" height="100"/>
             </a>
@@ -55,17 +55,9 @@
                         :placeholder="t('question.answerPlaceholder')">
               </textarea>
 
-              <div class="upload-toolbar">
-                <div class="uk-form-custom">
-                  <a href="#" class="uk-icon-link" uk-icon="image" style="margin-left: 10px"></a>
-                  <span style="font-size: 12px; margin-left: 5px">
-                      {{ answerQuestionForm.images.length === 0 ? t('common.addImage') : answerQuestionForm.images[0].name }}
-                    </span>
-                  <input ref="imageUploader" name="images" type="file" accept="image/*" @change="handleSelectImage">
-                </div>
-                <button v-if="answerQuestionForm.images.length > 0" type="button" class="uk-icon-link" uk-icon="close"
-                        style="margin-left: 10px;" @click="handleRemoveSelectedImage"></button>
-              </div>
+              <QuestionImages v-model="answerQuestionForm.images" :limit="profile?.viewerImageLimit"
+                              :replacing="question.answerImageURLs.length > 0"
+                              :disabled="isSubmitting || isSettingVisible"/>
             </div>
 
             <div v-if="question.hasReplyEmail" class="uk-alert-warning uk-text-small" uk-alert>
@@ -85,6 +77,7 @@
           <h5 class="uk-text-center">{{ t('question.askMoreHeading') }}</h5>
           <NewQuestion
               :page-profile-domain="profile.domain"
+              :image-limit="profile.viewerImageLimit"
               :harassment-setting="profile.harassmentSetting"
           />
         </div>
@@ -120,6 +113,7 @@ import type {PageQuestion, UserProfile} from "@/api/api.ts";
 import {useRoute, useRouter} from "vue-router";
 import {useAppStore} from "@/store";
 import {humanizeDate} from "@/utils/humanize.ts";
+import QuestionImages from "@/components/QuestionImages.vue";
 import NewQuestion from "@/components/NewQuestion.vue";
 import {ToastSuccess} from "@/utils/notify.ts";
 import {Form} from "vee-validate";
@@ -168,35 +162,18 @@ const handleAnswer = () => {
   const request = questionRequest
   const {answer, images} = answerQuestionForm.value
   isSubmitting.value = true
-  api.mine.answerQuestion(Number(questionID.value), {answer, 'images[]': images[0]})
+  api.mine.answerQuestion(Number(questionID.value), {answer, 'images[]': images})
       .then(res => {
         appStore.invalidateAnsweredQuestions()
         if (isUnmounted || request !== questionRequest) return
         ToastSuccess(res.data)
-        if (answerQuestionForm.value.images === images) handleRemoveSelectedImage()
+        if (answerQuestionForm.value.images === images) answerQuestionForm.value.images = []
         return fetchQuestion()
       })
       .catch(() => {}) // API errors are displayed by the interceptor.
       .finally(() => {
         isSubmitting.value = false
       })
-}
-
-const imageUploader = ref<HTMLInputElement | null>(null)
-const handleSelectImage = (event: Event) => {
-  const target = event.target as HTMLInputElement
-  if (target.files && target.files.length > 0) {
-    answerQuestionForm.value.images = Array.from(target.files)
-  } else {
-    answerQuestionForm.value.images = []
-  }
-}
-
-const handleRemoveSelectedImage = () => {
-  if (imageUploader.value) {
-    imageUploader.value.value = ''
-  }
-  answerQuestionForm.value.images = []
 }
 
 const handleDelete = () => {
@@ -233,7 +210,7 @@ watch(() => [route.params, route.query], () => {
   domain.value = route.params.domain as string || ''
   questionID.value = route.params.questionID as string || ''
   questionToken.value = route.query.t as string || ''
-  handleRemoveSelectedImage()
+  answerQuestionForm.value.images = []
   fetchQuestion()
 })
 

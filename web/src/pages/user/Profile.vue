@@ -21,6 +21,7 @@
 
         <NewQuestion
             :page-profile-domain="profile.domain"
+            :image-limit="profile.viewerImageLimit"
             :harassment-setting="profile.harassmentSetting"
         />
 

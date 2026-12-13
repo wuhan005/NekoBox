@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"gorm.io/datatypes"
@@ -11,7 +12,19 @@ import (
 
 const (
 	AvatarBadgeFeature = "avatar_badge"
+	MaxImagesFeature   = "max_images"
+	MaxQuestionImages  = 9
 )
+
+// QuestionImageLimit applies to the sender of a question or answer.
+func QuestionImageLimit(features map[string]any) int {
+	value, ok := features[MaxImagesFeature].(datatypes.JSON)
+	var limit int
+	if !ok || json.Unmarshal(value, &limit) != nil || limit < 1 {
+		return 1
+	}
+	return min(limit, MaxQuestionImages)
+}
 
 var SubscriptionFeatures SubscriptionFeaturesStore
 

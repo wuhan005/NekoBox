@@ -13,27 +13,37 @@ type MineQuestionsItem struct {
 } // @name MineQuestionsItem
 
 type MineQuestions struct {
+	// Total counts all questions received, including private questions.
 	Total int64 `json:"total"`
 	// Cursor is passed to get the next page, empty if there are no questions.
-	Cursor    string               `json:"cursor"`
+	Cursor string `json:"cursor"`
+	// Questions lists the received questions on this page.
 	Questions []*MineQuestionsItem `json:"questions"`
 } // @name MineQuestions
 
 type MineSentQuestionsItem struct {
-	ID         uint   `json:"id"`
-	CreatedAt  Time   `json:"createdAt" format:"date-time"`
-	Content    string `json:"content"`
-	IsAnswered bool   `json:"isAnswered"`
-	IsPrivate  bool   `json:"isPrivate"`
-	// TargetDomain and TargetName are empty if the receiver no longer exists.
+	// ID identifies the question in the recipient's box.
+	ID uint `json:"id"`
+	// CreatedAt records when the question was sent.
+	CreatedAt Time `json:"createdAt" format:"date-time"`
+	// Content is the original question text.
+	Content string `json:"content"`
+	// IsAnswered reports whether the recipient has answered.
+	IsAnswered bool `json:"isAnswered"`
+	// IsPrivate reports whether the answer is hidden from the public.
+	IsPrivate bool `json:"isPrivate"`
+	// TargetDomain is the recipient's box handle, empty if the account no longer exists.
 	TargetDomain string `json:"targetDomain"`
-	TargetName   string `json:"targetName"`
+	// TargetName is the recipient's display name, empty if the account no longer exists.
+	TargetName string `json:"targetName"`
 } // @name MineSentQuestionsItem
 
 type MineSentQuestions struct {
+	// Total counts all questions sent by the signed-in user.
 	Total int64 `json:"total"`
 	// Cursor is passed to get the next page, empty if there are no questions.
-	Cursor    string                   `json:"cursor"`
+	Cursor string `json:"cursor"`
+	// Questions lists the sent questions on this page.
 	Questions []*MineSentQuestionsItem `json:"questions"`
 } // @name MineSentQuestions
 
