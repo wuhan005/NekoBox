@@ -72,14 +72,29 @@ func sendViaSequenzy(apiKey, apiURL, from, to, subject, htmlBody string, client 
 	}
 	defer resp.Body.Close()
 
-	raw, _ := io.ReadAll(resp.Body)
-	var parsed sequenzyResponse
-	_ = json.Unmarshal(raw, &parsed)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", fmt.Errorf("read sequenzy response: %w", err)
+	}
 
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 || (parsed.Success != nil && !*parsed.Success) {
+	var parsed sequenzyResponse
+	unmarshalErr := json.Unmarshal(raw, &parsed)
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		msg := parsed.Error
 		if msg == "" {
 			msg = http.StatusText(resp.StatusCode)
+		}
+		return "", fmt.Errorf("sequenzy api error (%d): %s", resp.StatusCode, msg)
+	}
+
+	if unmarshalErr != nil {
+		return "", fmt.Errorf("decode sequenzy response: %w", unmarshalErr)
+	}
+	if parsed.Success == nil || !*parsed.Success {
+		msg := parsed.Error
+		if msg == "" {
+			msg = "unexpected response payload"
 		}
 		return "", fmt.Errorf("sequenzy api error (%d): %s", resp.StatusCode, msg)
 	}

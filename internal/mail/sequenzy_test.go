@@ -74,3 +74,24 @@ func TestSendViaSequenzy_ErrorDoesNotLeakKey(t *testing.T) {
 		t.Fatalf("error leaked API key: %q", err.Error())
 	}
 }
+
+func TestSendViaSequenzy_RejectsMalformed200Response(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`<html>proxy error</html>`))
+	}))
+	defer srv.Close()
+
+	_, err := sendViaSequenzy(
+		"sq_test_key",
+		srv.URL,
+		"noreply@example.com",
+		"user@example.com",
+		"Check",
+		"<p>Check</p>",
+		srv.Client(),
+	)
+	if err == nil {
+		t.Fatalf("expected decode error for malformed 200 response, got nil")
+	}
+}
