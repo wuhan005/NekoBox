@@ -8,9 +8,12 @@
       </div>
 
       <section class="pass-card uk-tile uk-tile-muted uk-border-rounded">
-        <div class="uk-flex uk-flex-middle uk-flex-between">
-          <h3 class="uk-margin-remove">NekoPass</h3>
-          <div v-if="prices.length > 1" class="uk-button-group">
+        <div class="pass-header uk-flex uk-flex-middle uk-flex-between uk-flex-wrap">
+          <h3 class="pass-title uk-flex uk-flex-middle uk-margin-remove">
+            <span>NekoPass</span>
+            <img class="pass-badge" :src="nekoPassBadge" alt="" aria-hidden="true" width="28" height="28">
+          </h3>
+          <div v-if="prices.length > 1" class="pass-period uk-button-group">
             <button v-for="price in prices" :key="price.period" type="button" class="uk-button uk-button-small"
                     :class="price.period === passPrice?.period ? 'uk-button-primary' : 'uk-button-default'"
                     :aria-pressed="price.period === passPrice?.period" :disabled="checkoutLoading"
@@ -81,6 +84,7 @@ import {useI18n} from 'vue-i18n'
 import {useRoute} from 'vue-router'
 import type {SubscriptionPlan, SubscriptionPrice} from '@/api/api.ts'
 import {api} from '@/api/client.ts'
+import nekoPassBadge from '@/assets/neko-pass-badge.svg'
 import {useAuthStore} from '@/store'
 
 type Period = SubscriptionPrice['period']
@@ -157,10 +161,27 @@ async function openCheckout() {
   padding: 30px;
 }
 
+.pass-header {
+  gap: 8px 12px;
+}
+
+.pass-title {
+  gap: 8px;
+}
+
+.pass-badge {
+  flex: none;
+  display: block;
+}
+
+.pass-period .uk-button {
+  padding: 0 10px;
+}
+
 @media (min-width: 640px) {
   .pass-layout {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 36px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 32px;
   }
 }
 </style>

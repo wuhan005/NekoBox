@@ -13,6 +13,12 @@ test('Neko Pass shows the prices but no checkout before Creem is ready', async (
     ]);
 
     await page.goto('/pass');
+    const heading = page.getByRole('heading', {name: 'NekoPass', exact: true});
+    await expect(heading).toBeVisible();
+    const badge = heading.locator('img');
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveJSProperty('naturalWidth', 48);
+    await expect(badge).toHaveCSS('width', '28px');
     await expect(page.getByText('头像旁挂上闪亮 NekoPass 徽标', {exact: true})).toBeVisible();
     await expect(page.getByText('提问箱留言、回复都能多图齐发', {exact: true})).toBeVisible();
     await expect(page.getByText('¥9.9', {exact: true})).toBeVisible();
