@@ -14,6 +14,7 @@ import (
 	"github.com/wuhan005/NekoBox/internal/context"
 	"github.com/wuhan005/NekoBox/internal/creem"
 	"github.com/wuhan005/NekoBox/internal/db"
+	"github.com/wuhan005/NekoBox/internal/dbutil"
 	"github.com/wuhan005/NekoBox/internal/form"
 	"github.com/wuhan005/NekoBox/internal/response"
 )
@@ -63,6 +64,22 @@ func (*SubscriptionHandler) Plan(ctx context.Context) error {
 			MaxUnits:   plan.Period.MaxUnits(),
 		})
 	}
+	if ctx.IsSignedIn && db.UserSubscriptions != nil {
+		active, err := db.UserSubscriptions.GetActivePeriod(requestContext, ctx.User.ID, code, dbutil.Now())
+		if err != nil {
+			logrus.WithContext(requestContext).WithError(err).Error("Failed to load active user subscription")
+			return ctx.ServerError()
+		}
+		if active != nil {
+			resp.Membership = &response.SubscriptionMembership{
+				Period:   string(active.Period),
+				StartsAt: active.StartsAt.UTC().Format(time.RFC3339),
+				EndsAt:   active.EndsAt.UTC().Format(time.RFC3339),
+			}
+		}
+	}
+
+	ctx.ResponseWriter().Header().Set("Cache-Control", "private, no-store")
 	return ctx.Success(resp)
 }
 

@@ -2439,6 +2439,32 @@
                 }
             }
         },
+        "SubscriptionMembership": {
+            "type": "object",
+            "required": [
+                "endsAt",
+                "period",
+                "startsAt"
+            ],
+            "properties": {
+                "endsAt": {
+                    "description": "EndsAt is the RFC3339 timestamp when the current active membership span ends (including contiguous renewals).",
+                    "type": "string"
+                },
+                "period": {
+                    "description": "Period is the billing period of the latest grant in the active span.",
+                    "type": "string",
+                    "enum": [
+                        "month",
+                        "year"
+                    ]
+                },
+                "startsAt": {
+                    "description": "StartsAt is the RFC3339 timestamp when the current active membership span began.",
+                    "type": "string"
+                }
+            }
+        },
         "SubscriptionOrder": {
             "type": "object",
             "required": [
@@ -2545,6 +2571,14 @@
                 "code": {
                     "description": "Code identifies the plan.",
                     "type": "string"
+                },
+                "membership": {
+                    "description": "Membership describes the signed-in user's currently active membership for this plan, if any.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/SubscriptionMembership"
+                        }
+                    ]
                 },
                 "prices": {
                     "description": "Prices lists the billing periods with a valid price, shortest period first.",

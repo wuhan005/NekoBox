@@ -18,9 +18,17 @@ type SubscriptionPeriodWindow struct {
 	EndsAt   time.Time
 }
 
+type ActiveSubscription struct {
+	Period   SubscriptionPeriod
+	StartsAt time.Time
+	EndsAt   time.Time
+}
+
 type UserSubscriptionsStore interface {
 	// Grant adds units billing periods after the latest period that has not been refunded for any plan sharing its code.
 	Grant(ctx context.Context, userID uint, plan Subscription, units int, orderID string, paidAt time.Time) error
+	// GetActivePeriod returns the user's current contiguous active membership span for the plan code, or nil if inactive.
+	GetActivePeriod(ctx context.Context, userID uint, code string, now time.Time) (*ActiveSubscription, error)
 	// ListPeriodsByCreemOrderIDs returns the granted validity windows indexed by Creem order ID for the given user.
 	ListPeriodsByCreemOrderIDs(ctx context.Context, userID uint, creemOrderIDs []string) (map[string]SubscriptionPeriodWindow, error)
 }
@@ -89,6 +97,55 @@ func (db *userSubscriptions) Grant(ctx context.Context, userID uint, plan Subscr
 			StartsAt: startsAt.UTC(), EndsAt: endsAt.UTC(),
 		}).Error
 	})
+}
+
+func (db *userSubscriptions) GetActivePeriod(ctx context.Context, userID uint, code string, now time.Time) (*ActiveSubscription, error) {
+	nowUTC := now.UTC()
+	var rows []struct {
+		Period   SubscriptionPeriod
+		StartsAt time.Time
+		EndsAt   time.Time
+	}
+	if err := db.WithContext(ctx).Model(&UserSubscription{}).
+		Select("subscriptions.period, user_subscriptions.starts_at, user_subscriptions.ends_at").
+		Joins("JOIN subscriptions ON subscriptions.id = user_subscriptions.subscription_id").
+		Where("user_subscriptions.user_id = ? AND subscriptions.code = ?", userID, code).
+		Where("user_subscriptions.ends_at > ?", nowUTC).
+		Scopes(excludeRefundedSubscriptions).
+		Order("user_subscriptions.starts_at ASC, user_subscriptions.ends_at ASC, user_subscriptions.id ASC").
+		Scan(&rows).Error; err != nil {
+		return nil, errors.Wrap(err, "get active user subscription period")
+	}
+
+	var active *ActiveSubscription
+	for _, row := range rows {
+		startsAt := row.StartsAt.UTC()
+		endsAt := row.EndsAt.UTC()
+		if active == nil {
+			if startsAt.After(nowUTC) {
+				break
+			}
+			active = &ActiveSubscription{
+				Period:   row.Period,
+				StartsAt: startsAt,
+				EndsAt:   endsAt,
+			}
+			continue
+		}
+
+		// Merge contiguous or overlapping renewals into the active span.
+		if !startsAt.After(active.EndsAt) {
+			if endsAt.After(active.EndsAt) {
+				active.EndsAt = endsAt
+				active.Period = row.Period
+			}
+			continue
+		}
+
+		break
+	}
+
+	return active, nil
 }
 
 func (db *userSubscriptions) ListPeriodsByCreemOrderIDs(ctx context.Context, userID uint, creemOrderIDs []string) (map[string]SubscriptionPeriodWindow, error) {

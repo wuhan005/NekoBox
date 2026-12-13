@@ -45,7 +45,18 @@ type SubscriptionPlan struct {
 	Code string `json:"code"`
 	// Prices lists the billing periods with a valid price, shortest period first.
 	Prices []SubscriptionPrice `json:"prices"`
+	// Membership describes the signed-in user's currently active membership for this plan, if any.
+	Membership *SubscriptionMembership `json:"membership,omitempty"`
 } // @name SubscriptionPlan
+
+type SubscriptionMembership struct {
+	// Period is the billing period of the latest grant in the active span.
+	Period string `json:"period" enums:"month,year"`
+	// StartsAt is the RFC3339 timestamp when the current active membership span began.
+	StartsAt string `json:"startsAt"`
+	// EndsAt is the RFC3339 timestamp when the current active membership span ends (including contiguous renewals).
+	EndsAt string `json:"endsAt"`
+} // @name SubscriptionMembership
 
 type SubscriptionPrice struct {
 	// Period is the length of time granted by one purchase.

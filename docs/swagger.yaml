@@ -445,6 +445,28 @@ definitions:
     required:
     - url
     type: object
+  SubscriptionMembership:
+    properties:
+      endsAt:
+        description: EndsAt is the RFC3339 timestamp when the current active membership
+          span ends (including contiguous renewals).
+        type: string
+      period:
+        description: Period is the billing period of the latest grant in the active
+          span.
+        enum:
+        - month
+        - year
+        type: string
+      startsAt:
+        description: StartsAt is the RFC3339 timestamp when the current active membership
+          span began.
+        type: string
+    required:
+    - endsAt
+    - period
+    - startsAt
+    type: object
   SubscriptionOrder:
     properties:
       amountCents:
@@ -526,6 +548,11 @@ definitions:
       code:
         description: Code identifies the plan.
         type: string
+      membership:
+        allOf:
+        - $ref: '#/definitions/SubscriptionMembership'
+        description: Membership describes the signed-in user's currently active membership
+          for this plan, if any.
       prices:
         description: Prices lists the billing periods with a valid price, shortest
           period first.

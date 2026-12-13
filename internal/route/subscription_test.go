@@ -447,10 +447,27 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	var syncedPeriod db.UserSubscription
 	require.NoError(t, database.Where("creem_order_id = ?", "ord_synced").Take(&syncedPeriod).Error)
 	require.Equal(t, user.ID, syncedPeriod.UserID)
+	require.WithinDuration(t, renewal.EndsAt, syncedPeriod.StartsAt, 0)
 	require.NotNil(t, syncedOrder.Data.StartsAt)
 	require.NotNil(t, syncedOrder.Data.EndsAt)
 	require.Equal(t, syncedPeriod.StartsAt.UTC().Format(time.RFC3339), *syncedOrder.Data.StartsAt)
 	require.Equal(t, syncedPeriod.EndsAt.UTC().Format(time.RFC3339), *syncedOrder.Data.EndsAt)
+
+	// Plan endpoint returns the merged active membership span for the signed-in owner only.
+	getPlanAs := func(sessionID string) response.SubscriptionPlan {
+		w := send(http.MethodGet, "/api/subscription/plans/neko_pass", sessionID, "", "")
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		require.Equal(t, "private, no-store", w.Header().Get("Cache-Control"))
+		var body struct{ Data response.SubscriptionPlan }
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+		return body.Data
+	}
+	require.Nil(t, getPlanAs("").Membership)
+	activePlan := getPlanAs(auth.Data.SessionID)
+	require.NotNil(t, activePlan.Membership)
+	require.Equal(t, "month", activePlan.Membership.Period)
+	require.Equal(t, renewal.StartsAt.UTC().Format(time.RFC3339), activePlan.Membership.StartsAt)
+	require.Equal(t, syncedPeriod.EndsAt.UTC().Format(time.RFC3339), activePlan.Membership.EndsAt)
 
 	// Re-syncing an already-paid order and listing orders both include validity windows for paid orders only.
 	resyncPaid := send(http.MethodPost, "/api/subscription/orders/"+multiUnitOrderID+"/sync", auth.Data.SessionID, "", "")
@@ -475,8 +492,11 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	require.Nil(t, byID[firstOrderID].StartsAt)
 	require.Nil(t, byID[firstOrderID].EndsAt)
 
-	// Refunded orders omit validity windows once revoked.
+	// Refunded orders omit validity windows once revoked and shrink the active membership end date.
 	sendWebhook(refund("ord_synced", "succeeded", priceCents*3))
+	planAfterRefund := getPlanAs(auth.Data.SessionID)
+	require.NotNil(t, planAfterRefund.Membership)
+	require.Equal(t, renewal.EndsAt.UTC().Format(time.RFC3339), planAfterRefund.Membership.EndsAt)
 	listedAfterRefund := send(http.MethodGet, "/api/subscription/orders", auth.Data.SessionID, "", "")
 	require.Equal(t, http.StatusOK, listedAfterRefund.Code, listedAfterRefund.Body.String())
 	var refundedList struct{ Data response.SubscriptionOrderList }

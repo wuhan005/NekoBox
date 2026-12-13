@@ -103,6 +103,29 @@ func TestSubscriptionPeriods(t *testing.T) {
 		require.Equal(t, tt.want, features, "at %v", tt.at)
 	}
 
+	// GetActivePeriod merges contiguous renewals and returns nil outside active spans.
+	inactiveBefore, err := userSubscriptions.GetActivePeriod(ctx, user.ID, NekoPassCode, paid.Add(-time.Second))
+	require.NoError(t, err)
+	require.Nil(t, inactiveBefore)
+
+	mergedActive, err := userSubscriptions.GetActivePeriod(ctx, user.ID, NekoPassCode, paid)
+	require.NoError(t, err)
+	require.NotNil(t, mergedActive)
+	require.Equal(t, SubscriptionPeriodYear, mergedActive.Period)
+	require.WithinDuration(t, paid, mergedActive.StartsAt, 0)
+	require.WithinDuration(t, twoYearsEnd, mergedActive.EndsAt, 0)
+
+	atBoundary, err := userSubscriptions.GetActivePeriod(ctx, user.ID, NekoPassCode, threeMonthsEnd)
+	require.NoError(t, err)
+	require.NotNil(t, atBoundary)
+	require.Equal(t, SubscriptionPeriodYear, atBoundary.Period)
+	require.WithinDuration(t, threeMonthsEnd, atBoundary.StartsAt, 0)
+	require.WithinDuration(t, twoYearsEnd, atBoundary.EndsAt, 0)
+
+	expiredAfter, err := userSubscriptions.GetActivePeriod(ctx, user.ID, NekoPassCode, twoYearsEnd)
+	require.NoError(t, err)
+	require.Nil(t, expiredAfter)
+
 	require.NoError(t, database.Model(&monthly).Update("creem_product_id", "prod_test").Error)
 	require.NoError(t, subscriptions.SeedNekoPass(ctx))
 
@@ -126,9 +149,17 @@ func TestSubscriptionPeriods(t *testing.T) {
 	features, err = subscriptionFeatures.ListForUser(ctx, user.ID, paid)
 	require.NoError(t, err)
 	require.Empty(t, features)
+	refundedGap, err := userSubscriptions.GetActivePeriod(ctx, user.ID, NekoPassCode, paid)
+	require.NoError(t, err)
+	require.Nil(t, refundedGap)
 	features, err = subscriptionFeatures.ListForUser(ctx, user.ID, threeMonthsEnd)
 	require.NoError(t, err)
 	require.Equal(t, passFeatures, features)
+	afterGap, err := userSubscriptions.GetActivePeriod(ctx, user.ID, NekoPassCode, threeMonthsEnd)
+	require.NoError(t, err)
+	require.NotNil(t, afterGap)
+	require.WithinDuration(t, threeMonthsEnd, afterGap.StartsAt, 0)
+	require.WithinDuration(t, twoYearsEnd, afterGap.EndsAt, 0)
 }
 
 func TestQuestionImageLimit(t *testing.T) {

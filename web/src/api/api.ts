@@ -218,6 +218,15 @@ export interface SubscriptionCheckout {
   url: string;
 }
 
+export interface SubscriptionMembership {
+  /** EndsAt is the RFC3339 timestamp when the current active membership span ends (including contiguous renewals). */
+  endsAt: string;
+  /** Period is the billing period of the latest grant in the active span. */
+  period: "month" | "year";
+  /** StartsAt is the RFC3339 timestamp when the current active membership span began. */
+  startsAt: string;
+}
+
 export interface SubscriptionOrder {
   /** AmountCents is the display total amount in minor currency units. */
   amountCents: number;
@@ -256,6 +265,8 @@ export interface SubscriptionOrderList {
 export interface SubscriptionPlan {
   /** Code identifies the plan. */
   code: string;
+  /** Membership describes the signed-in user's currently active membership for this plan, if any. */
+  membership?: SubscriptionMembership;
   /** Prices lists the billing periods with a valid price, shortest period first. */
   prices: SubscriptionPrice[];
 }

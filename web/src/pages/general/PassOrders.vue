@@ -158,7 +158,8 @@ async function syncOrder(orderID: string) {
     if (controller.signal.aborted || !authStore.isSignedIn) return
     orders.value = orders.value.map(item => item.id === data.id ? data : item)
     if (previousStatus === 'pending' && data.status === 'paid') {
-      ToastSuccess(t('pass.checkoutResult.paidTitle'))
+      const isRenewal = Boolean(data.startsAt && data.paidAt && dayjs(data.startsAt).isAfter(dayjs(data.paidAt)))
+      ToastSuccess(t(isRenewal ? 'pass.checkoutResult.renewedTitle' : 'pass.checkoutResult.paidTitle'))
     }
   } catch {
     // Errors are surfaced by the API interceptor.

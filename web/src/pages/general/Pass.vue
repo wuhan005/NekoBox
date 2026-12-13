@@ -15,11 +15,11 @@
 
       <template v-else-if="checkoutReturnState === 'paid' && confirmedOrder">
         <h3 class="pass-checkout-title">
-          <span>{{ t('pass.checkoutResult.paidTitle') }}</span>
+          <span>{{ isConfirmedOrderRenewal ? t('pass.checkoutResult.renewedTitle') : t('pass.checkoutResult.paidTitle') }}</span>
           <img class="pass-checkout-badge" :src="nekoPassBadge" alt="" aria-hidden="true" width="24" height="24">
         </h3>
         <p class="uk-margin-small-top uk-margin-remove-bottom">
-          {{ t('pass.checkoutResult.paidDesc', {duration: confirmedOrderDuration}) }}
+          {{ isConfirmedOrderRenewal ? t('pass.checkoutResult.renewedDesc', {duration: confirmedOrderDuration}) : t('pass.checkoutResult.paidDesc', {duration: confirmedOrderDuration}) }}
         </p>
         <p v-if="confirmedOrderValidity" class="pass-checkout-validity">
           {{ confirmedOrderValidity }}
@@ -78,7 +78,7 @@
         <div>
           <h2>{{ t('pass.title') }}</h2>
           <p>{{ t('pass.story1') }}</p>
-          <p>{{ t('pass.story2') }}</p>
+          <p>{{ activeMembership ? t('pass.story2Active') : t('pass.story2') }}</p>
         </div>
 
         <section class="pass-card uk-tile uk-tile-muted uk-border-rounded">
@@ -97,6 +97,16 @@
             </div>
           </div>
 
+          <div v-if="activeMembership" class="pass-membership">
+            <div class="pass-membership-header">
+              <span class="pass-membership-plan">NekoPass</span>
+              <span class="pass-membership-status">{{ t('pass.activeStatus') }}</span>
+            </div>
+            <div class="pass-membership-expiry uk-text-meta">
+              {{ t('pass.activeUntil', {date: formatOrderTime(activeMembership.endsAt)}) }}
+            </div>
+          </div>
+
           <div v-if="passPrice" class="uk-margin-small-top">
             <div class="pass-price uk-flex uk-flex-wrap">
               <span class="uk-heading-small uk-text-bold uk-margin-remove pass-price-amount">
@@ -106,8 +116,8 @@
             </div>
 
             <div v-if="passPrice.period === 'month' && maxUnits > 1" class="pass-duration uk-flex uk-flex-middle uk-flex-between">
-              <span class="uk-text-meta">{{ t('pass.durationLabel') }}</span>
-              <div class="pass-stepper" role="group" :aria-label="t('pass.durationLabel')">
+              <span class="uk-text-meta">{{ durationControlLabel }}</span>
+              <div class="pass-stepper" role="group" :aria-label="durationControlLabel">
                 <button type="button" class="pass-stepper-btn" :aria-label="t('pass.decreaseDuration')"
                         :disabled="checkoutLoading || selectedUnits <= 1" @click="changeUnits(-1)">
                   <span aria-hidden="true">−</span>
@@ -146,11 +156,14 @@
               <button v-if="authStore.isSignedIn" type="button" class="uk-button uk-button-primary uk-width-1-1"
                       :disabled="checkoutLoading" @click="openCheckout">
                 <span v-if="checkoutLoading" class="uk-margin-small-right" uk-spinner="ratio: 0.6"></span>
-                {{ checkoutLoading ? t('pass.openingCheckout') : t('pass.subscribeButton') }}
+                {{ checkoutLoading ? t('pass.openingCheckout') : (activeMembership ? t('pass.renewButton') : t('pass.subscribeButton')) }}
               </button>
               <RouterLink v-else class="uk-button uk-button-primary uk-width-1-1" :to="{name: 'sign-in', query: {to: '/pass'}}">
                 {{ t('pass.signInToSubscribe') }}
               </RouterLink>
+              <p v-if="activeMembership" class="pass-renew-hint uk-text-center uk-text-meta uk-margin-remove-bottom">
+                {{ t('pass.renewExtendHint', {date: formatOrderTime(activeMembership.endsAt)}) }}
+              </p>
             </template>
             <button v-else-if="passUnavailable" type="button" class="uk-button uk-button-default uk-width-1-1" disabled>
               {{ t('pass.comingSoon') }}
@@ -220,6 +233,8 @@ onBeforeUnmount(() => {
 const selectedPeriod = ref<Period>()
 const selectedUnits = ref(1)
 const prices = computed(() => pass.value?.prices ?? [])
+const activeMembership = computed(() => authStore.isSignedIn ? pass.value?.membership : undefined)
+const durationControlLabel = computed(() => activeMembership.value ? t('pass.renewDurationLabel') : t('pass.durationLabel'))
 const passPrice = computed(() => prices.value.find(price => price.period === selectedPeriod.value) ?? prices.value[0])
 const yearlyPrice = computed(() => prices.value.find(price => price.period === 'year'))
 const maxUnits = computed(() => {
@@ -268,6 +283,12 @@ const confirmedOrderValidity = computed(() => {
     start: formatOrderTime(order.startsAt),
     end: formatOrderTime(order.endsAt),
   })
+})
+
+const isConfirmedOrderRenewal = computed(() => {
+  const order = confirmedOrder.value
+  if (!order?.startsAt || !order?.paidAt) return false
+  return dayjs(order.startsAt).isAfter(dayjs(order.paidAt))
 })
 
 const checkoutAlertClass = computed(() => {
@@ -361,10 +382,27 @@ async function syncOrderUntilSettled(orderID: string, signal: AbortSignal): Prom
   return undefined
 }
 
+let planLoadSeq = 0
+
+async function loadPassPlan(refresh = false) {
+  const seq = ++planLoadSeq
+  try {
+    const {data} = await api.subscription.getSubscriptionPlan(PASS_CODE, {silent: true, signal: checkout.signal})
+    if (checkout.signal.aborted || seq !== planLoadSeq) return
+    pass.value = data
+    passFailed.value = false
+  } catch {
+    if (!checkout.signal.aborted && seq === planLoadSeq && !refresh) {
+      passFailed.value = true
+    }
+  }
+}
+
 function applyOrderResult(order: SubscriptionOrder) {
   confirmedOrder.value = order
   if (order.status === 'paid') {
     checkoutReturnState.value = 'paid'
+    void loadPassPlan(true)
   } else if (order.status === 'pending') {
     checkoutReturnState.value = 'pending'
   } else {
@@ -472,9 +510,7 @@ watch(
 )
 
 onMounted(() => {
-  void api.subscription.getSubscriptionPlan(PASS_CODE, {silent: true})
-    .then(res => { pass.value = res.data })
-    .catch(() => { passFailed.value = true })
+  void loadPassPlan()
 })
 
 async function openCheckout() {
@@ -544,6 +580,48 @@ async function openCheckout() {
 
 .pass-header {
   gap: 8px 12px;
+}
+
+.pass-membership {
+  margin-top: 14px;
+  padding: 10px 12px;
+  background-color: #fff;
+  border: 1px solid #e5e5e5;
+}
+
+.pass-membership-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pass-membership-plan {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #333;
+}
+
+.pass-membership-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  background-color: rgba(50, 210, 150, 0.16);
+  color: #1f8a5b;
+}
+
+.pass-membership-expiry {
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pass-renew-hint {
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
 }
 
 .pass-title {

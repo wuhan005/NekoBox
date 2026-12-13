@@ -523,3 +523,72 @@ test('NekoPass handles delayed, failed, and unpaid checkout returns accurately',
     await expect(page.getByText('当前订单状态为「已退款」，NekoPass 尚未开通。可前往购买记录查看详情。')).toBeVisible();
     await expect(page.getByRole('heading', {name: '支付成功，NekoPass 已开通！'})).toHaveCount(0);
 });
+
+test('NekoPass shows active membership status, renewal copy, and refreshes expiry after renewal', async ({page, baseURL}) => {
+    await mockFrontend({page, baseURL});
+    const prices = [
+        {period: 'month', enabled: true, priceCents: 990, currency: 'CNY', maxUnits: 12},
+        {period: 'year', enabled: true, priceCents: 9900, currency: 'CNY', maxUnits: 1},
+    ];
+    let membership = {
+        period: 'month',
+        startsAt: '2026-12-13T15:08:00Z',
+        endsAt: '2027-01-13T15:08:00Z',
+    };
+    await page.route('**/api/subscription/plans/neko_pass', route => respond(route, {
+        code: 'neko_pass', prices, membership,
+    }));
+
+    const checkoutURL = 'https://checkout.creem.io/nekobox-renew';
+    await page.route(checkoutURL, route => route.fulfill({status: 204}));
+    await page.route('**/api/subscription/checkout', route => {
+        expect(route.request().postDataJSON()).toEqual({code: 'neko_pass', period: 'month', units: 3});
+        return respond(route, {url: checkoutURL, orderId: 'ord_renew_3m'});
+    });
+
+    await page.goto('/pass');
+    const initialExpiry = formatLocalTime(membership.endsAt);
+    await expect(page.getByText('感谢你开通 NekoPass 支持 NekoBox', {exact: false})).toBeVisible();
+    const membershipCard = page.locator('.pass-membership');
+    await expect(membershipCard.getByText('NekoPass', {exact: true})).toBeVisible();
+    await expect(membershipCard.getByText('已开通', {exact: true})).toBeVisible();
+    await expect(membershipCard.getByText(`有效期至 ${initialExpiry}`, {exact: true})).toBeVisible();
+    await expect(page.getByText('当前套餐')).toHaveCount(0);
+    await expect(page.getByText('续费时长', {exact: true})).toBeVisible();
+    await expect(page.getByText(`续费有效期将从 ${initialExpiry} 起叠加`, {exact: true})).toBeVisible();
+    await expect(page.getByRole('button', {name: '开通 NekoPass'})).toHaveCount(0);
+
+    await page.getByRole('button', {name: '增加购买时长'}).click();
+    await page.getByRole('button', {name: '增加购买时长'}).click();
+    const renewPayment = page.waitForResponse(checkoutURL);
+    await page.getByRole('button', {name: '续费 NekoPass'}).click();
+    expect((await renewPayment).status()).toBe(204);
+
+    // Returning from renewal shows renewal confirmation and refreshes the card's extended expiry.
+    const extendedEndsAt = '2027-04-13T15:08:00Z';
+    const heldSync = await holdNextRequest(page, '**/api/subscription/orders/ord_renew_3m/sync');
+    await page.goto('/pass?checkout=returned&request_id=ord_renew_3m');
+    await expect(page.getByText(`有效期至 ${initialExpiry}`, {exact: true})).toBeVisible();
+
+    membership = {...membership, endsAt: extendedEndsAt};
+    await respond(await heldSync.request, {
+        id: 'ord_renew_3m',
+        planCode: 'neko_pass',
+        period: 'month',
+        units: 3,
+        status: 'paid',
+        currency: 'CNY',
+        amountCents: 2970,
+        createdAt: '2026-12-14T01:20:00Z',
+        paidAt: '2026-12-14T01:21:00Z',
+        startsAt: '2027-01-13T15:08:00Z',
+        endsAt: extendedEndsAt,
+    });
+
+    const extendedExpiry = formatLocalTime(extendedEndsAt);
+    await expect(page.getByRole('heading', {name: '支付成功，NekoPass 已续费！'})).toBeVisible();
+    await expect(page.getByText('已为你续费 3 个月 NekoPass。', {exact: true})).toBeVisible();
+    await expect(page.getByText(`有效期：${initialExpiry} 至 ${extendedExpiry}`, {exact: true})).toBeVisible();
+    await expect(page.getByText(`有效期至 ${extendedExpiry}`, {exact: true})).toBeVisible();
+    await expect(page.getByText(`续费有效期将从 ${extendedExpiry} 起叠加`, {exact: true})).toBeVisible();
+});
