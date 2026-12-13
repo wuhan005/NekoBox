@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/sirupsen/logrus"
@@ -78,7 +79,7 @@ func handleCreemCheckout(ctx context.Context, event creem.WebhookEvent) error {
 	}
 
 	requestContext := ctx.Request().Context()
-	plan, err := db.Subscriptions.ByCreemProductID(requestContext, productID)
+	plan, err := db.Subscriptions.GetByCreemProductID(requestContext, productID)
 	if err == nil {
 		err = db.UserSubscriptions.Grant(requestContext, uint(userID), plan, units, checkout.Order.ID, checkout.Order.CreatedAt)
 	}
@@ -86,6 +87,35 @@ func handleCreemCheckout(ctx context.Context, event creem.WebhookEvent) error {
 		logrus.WithContext(requestContext).WithError(err).Error("Failed to grant subscription period")
 		return ctx.ServerError()
 	}
+
+	creemCurrency, creemUnitCents := plan.ExpectedCreemPrice()
+	creemAmount := creemUnitCents * int64(units)
+	if checkout.Order.Amount > 0 {
+		creemAmount = checkout.Order.Amount
+	}
+	if checkout.Order.Currency != "" {
+		creemCurrency = checkout.Order.Currency
+	}
+
+	if err := db.SubscriptionOrders.MarkPaid(requestContext, db.MarkSubscriptionOrderPaidOptions{
+		UserID:           uint(userID),
+		SubscriptionID:   plan.ID,
+		PlanCode:         plan.Code,
+		Period:           plan.Period,
+		Units:            units,
+		RequestID:        checkout.RequestID,
+		CreemCheckoutID:  checkout.ID,
+		CreemOrderID:     checkout.Order.ID,
+		Currency:         plan.Currency,
+		AmountCents:      plan.PriceCents * int64(units),
+		CreemCurrency:    creemCurrency,
+		CreemAmountCents: creemAmount,
+		PaidAt:           checkout.Order.CreatedAt,
+	}); err != nil {
+		logrus.WithContext(requestContext).WithError(err).Error("Failed to mark subscription order paid")
+		return ctx.ServerError()
+	}
+
 	return ctx.Success()
 }
 
@@ -106,6 +136,12 @@ func handleCreemRefund(ctx context.Context, event creem.WebhookEvent) error {
 		logrus.WithContext(requestContext).WithField("creem_order_id", orderID).WithError(err).Error("Failed to record subscription refund")
 		return ctx.ServerError()
 	}
+
+	if err := db.SubscriptionOrders.MarkRefunded(requestContext, orderID, time.Now().UTC()); err != nil {
+		logrus.WithContext(requestContext).WithField("creem_order_id", orderID).WithError(err).Error("Failed to mark subscription order refunded")
+		return ctx.ServerError()
+	}
+
 	return ctx.Success()
 }
 

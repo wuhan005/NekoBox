@@ -438,10 +438,80 @@ definitions:
     type: object
   SubscriptionCheckout:
     properties:
+      orderId:
+        type: string
       url:
         type: string
     required:
     - url
+    type: object
+  SubscriptionOrder:
+    properties:
+      amountCents:
+        description: AmountCents is the display total amount in minor currency units.
+        type: integer
+      canceledAt:
+        description: CanceledAt is the RFC3339 timestamp when the user canceled the
+          pending order.
+        type: string
+      checkoutUrl:
+        description: CheckoutURL is returned while the order is still pending so the
+          user can resume payment.
+        type: string
+      createdAt:
+        description: CreatedAt is the RFC3339 timestamp when the checkout was created.
+        type: string
+      currency:
+        description: Currency is the ISO 4217 display currency code.
+        type: string
+      id:
+        description: ID is the order request identifier.
+        type: string
+      paidAt:
+        description: PaidAt is the RFC3339 timestamp when payment was confirmed.
+        type: string
+      period:
+        description: Period is the billing period of one unit.
+        enum:
+        - month
+        - year
+        type: string
+      planCode:
+        description: PlanCode identifies the subscription plan.
+        type: string
+      refundedAt:
+        description: RefundedAt is the RFC3339 timestamp when a full refund was recorded.
+        type: string
+      status:
+        description: Status is the current lifecycle state of the order.
+        enum:
+        - pending
+        - paid
+        - canceled
+        - expired
+        - refunded
+        type: string
+      units:
+        description: Units is the number of billing periods purchased.
+        type: integer
+    required:
+    - amountCents
+    - createdAt
+    - currency
+    - id
+    - period
+    - planCode
+    - status
+    - units
+    type: object
+  SubscriptionOrderList:
+    properties:
+      orders:
+        items:
+          $ref: '#/definitions/SubscriptionOrder'
+        type: array
+    required:
+    - orders
     type: object
   SubscriptionPlan:
     properties:
@@ -1488,6 +1558,140 @@ paths:
       security:
       - SessionToken: []
       summary: Create a subscription checkout
+      tags:
+      - Subscriptions
+  /subscription/orders:
+    get:
+      operationId: listSubscriptionOrders
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SubscriptionOrderList'
+        "401":
+          description: Sign-in required
+          schema:
+            type: string
+        "500":
+          description: Internal server error
+          schema:
+            type: string
+      security:
+      - SessionToken: []
+      summary: List subscription orders
+      tags:
+      - Subscriptions
+  /subscription/orders/{orderID}:
+    delete:
+      operationId: deleteSubscriptionOrder
+      parameters:
+      - description: Order ID
+        in: path
+        name: orderID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Order deleted
+          schema:
+            type: string
+        "400":
+          description: Order cannot be deleted
+          schema:
+            type: string
+        "401":
+          description: Sign-in required
+          schema:
+            type: string
+        "404":
+          description: Order not found
+          schema:
+            type: string
+        "500":
+          description: Internal server error
+          schema:
+            type: string
+      security:
+      - SessionToken: []
+      summary: Hide a canceled subscription order
+      tags:
+      - Subscriptions
+  /subscription/orders/{orderID}/cancel:
+    post:
+      operationId: cancelSubscriptionOrder
+      parameters:
+      - description: Order ID
+        in: path
+        name: orderID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SubscriptionOrder'
+        "400":
+          description: Order cannot be canceled
+          schema:
+            type: string
+        "401":
+          description: Sign-in required
+          schema:
+            type: string
+        "404":
+          description: Order not found
+          schema:
+            type: string
+        "500":
+          description: Internal server error
+          schema:
+            type: string
+      security:
+      - SessionToken: []
+      summary: Cancel a pending subscription order
+      tags:
+      - Subscriptions
+  /subscription/orders/{orderID}/sync:
+    post:
+      operationId: syncSubscriptionOrder
+      parameters:
+      - description: Order ID
+        in: path
+        name: orderID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SubscriptionOrder'
+        "401":
+          description: Sign-in required
+          schema:
+            type: string
+        "404":
+          description: Order not found
+          schema:
+            type: string
+        "500":
+          description: Internal server error
+          schema:
+            type: string
+        "502":
+          description: Creem checkout unavailable
+          schema:
+            type: string
+      security:
+      - SessionToken: []
+      summary: Sync a subscription order status
       tags:
       - Subscriptions
   /subscription/plans/{code}:

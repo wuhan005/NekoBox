@@ -214,7 +214,39 @@ export interface SignUp {
 }
 
 export interface SubscriptionCheckout {
+  orderId?: string;
   url: string;
+}
+
+export interface SubscriptionOrder {
+  /** AmountCents is the display total amount in minor currency units. */
+  amountCents: number;
+  /** CanceledAt is the RFC3339 timestamp when the user canceled the pending order. */
+  canceledAt?: string;
+  /** CheckoutURL is returned while the order is still pending so the user can resume payment. */
+  checkoutUrl?: string;
+  /** CreatedAt is the RFC3339 timestamp when the checkout was created. */
+  createdAt: string;
+  /** Currency is the ISO 4217 display currency code. */
+  currency: string;
+  /** ID is the order request identifier. */
+  id: string;
+  /** PaidAt is the RFC3339 timestamp when payment was confirmed. */
+  paidAt?: string;
+  /** Period is the billing period of one unit. */
+  period: "month" | "year";
+  /** PlanCode identifies the subscription plan. */
+  planCode: string;
+  /** RefundedAt is the RFC3339 timestamp when a full refund was recorded. */
+  refundedAt?: string;
+  /** Status is the current lifecycle state of the order. */
+  status: "pending" | "paid" | "canceled" | "expired" | "refunded";
+  /** Units is the number of billing periods purchased. */
+  units: number;
+}
+
+export interface SubscriptionOrderList {
+  orders: SubscriptionOrder[];
 }
 
 export interface SubscriptionPlan {
@@ -376,6 +408,14 @@ export type GetMineThemeSettingsData = ThemeSettings;
 export type UpdateMineThemeSettingsData = string;
 
 export type CreateSubscriptionCheckoutData = SubscriptionCheckout;
+
+export type ListSubscriptionOrdersData = SubscriptionOrderList;
+
+export type DeleteSubscriptionOrderData = string;
+
+export type CancelSubscriptionOrderData = SubscriptionOrder;
+
+export type SyncSubscriptionOrderData = SubscriptionOrder;
 
 export type GetSubscriptionPlanData = SubscriptionPlan;
 
@@ -1144,6 +1184,78 @@ export class Api<
         body: data,
         secure: true,
         type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Subscriptions
+     * @name ListSubscriptionOrders
+     * @summary List subscription orders
+     * @request GET:/subscription/orders
+     * @secure
+     */
+    listSubscriptionOrders: (params: RequestParams = {}) =>
+      this.request<ListSubscriptionOrdersData, string>({
+        path: `/subscription/orders`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Subscriptions
+     * @name DeleteSubscriptionOrder
+     * @summary Hide a canceled subscription order
+     * @request DELETE:/subscription/orders/{orderID}
+     * @secure
+     */
+    deleteSubscriptionOrder: (orderId: string, params: RequestParams = {}) =>
+      this.request<DeleteSubscriptionOrderData, string>({
+        path: `/subscription/orders/${orderId}`,
+        method: "DELETE",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Subscriptions
+     * @name CancelSubscriptionOrder
+     * @summary Cancel a pending subscription order
+     * @request POST:/subscription/orders/{orderID}/cancel
+     * @secure
+     */
+    cancelSubscriptionOrder: (orderId: string, params: RequestParams = {}) =>
+      this.request<CancelSubscriptionOrderData, string>({
+        path: `/subscription/orders/${orderId}/cancel`,
+        method: "POST",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Subscriptions
+     * @name SyncSubscriptionOrder
+     * @summary Sync a subscription order status
+     * @request POST:/subscription/orders/{orderID}/sync
+     * @secure
+     */
+    syncSubscriptionOrder: (orderId: string, params: RequestParams = {}) =>
+      this.request<SyncSubscriptionOrderData, string>({
+        path: `/subscription/orders/${orderId}/sync`,
+        method: "POST",
+        secure: true,
         format: "json",
         ...params,
       }),

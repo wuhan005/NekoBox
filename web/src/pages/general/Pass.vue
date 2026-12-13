@@ -98,6 +98,12 @@
             <span class="uk-margin-small-left">{{ t('pass.loadingEntry') }}</span>
           </div>
         </div>
+
+        <p v-if="authStore.isSignedIn" class="pass-orders-entry uk-text-center uk-text-meta uk-margin-remove-bottom">
+          <RouterLink class="uk-link-text" :to="{name: 'pass-orders'}">
+            {{ t('pass.orders.title') }}
+          </RouterLink>
+        </p>
       </section>
     </div>
   </div>
@@ -181,10 +187,30 @@ function formatPrice(cents: number, currency: string) {
   }).format(cents / 100)
 }
 
+async function syncLatestPendingOrder() {
+  if (!authStore.isSignedIn) return
+
+  try {
+    const {data} = await api.subscription.listSubscriptionOrders({silent: true, signal: checkout.signal})
+    if (checkout.signal.aborted || !authStore.isSignedIn) return
+
+    const latest = data.orders[0]
+    if (latest?.status === 'pending') {
+      await api.subscription.syncSubscriptionOrder(latest.id, {silent: true, signal: checkout.signal})
+    }
+  } catch {
+    // Best-effort sync on checkout return; webhook and the orders page still reconcile status.
+  }
+}
+
 onMounted(() => {
   void api.subscription.getSubscriptionPlan(PASS_CODE, {silent: true})
     .then(res => { pass.value = res.data })
     .catch(() => { passFailed.value = true })
+
+  if (authStore.isSignedIn && route.query.checkout === 'returned') {
+    void syncLatestPendingOrder()
+  }
 })
 
 async function openCheckout() {
@@ -319,6 +345,10 @@ async function openCheckout() {
 .pass-yearly-switch:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.pass-orders-entry {
+  margin-top: 12px;
 }
 
 @media (min-width: 640px) {

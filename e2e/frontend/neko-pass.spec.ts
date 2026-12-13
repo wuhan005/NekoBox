@@ -19,8 +19,8 @@ test('NekoPass shows the prices, duration stepper, and yearly value hint before 
     await expect(badge).toBeVisible();
     await expect(badge).toHaveJSProperty('naturalWidth', 48);
     await expect(badge).toHaveCSS('width', '28px');
-    await expect(page.getByText('头像旁挂上闪亮 NekoPass 徽标', {exact: true})).toBeVisible();
-    await expect(page.getByText('提问箱留言、回复都能多图齐发', {exact: true})).toBeVisible();
+    await expect(page.getByText('头像旁挂上闪亮的 NekoPass 徽标！', {exact: true})).toBeVisible();
+    await expect(page.getByText('提问箱留言、回复支持带多张图片', {exact: true})).toBeVisible();
     await expect(page.getByText('¥9.9', {exact: true})).toBeVisible();
     await expect(page.getByText('/ 月', {exact: true})).toBeVisible();
 
@@ -230,4 +230,121 @@ test('the footer links to the original sponsor page', async ({page, baseURL}) =>
     await expect(page).toHaveURL('/sponsor');
     await expect(page.getByText('谢谢老板 Thanks♪(･ω･)ﾉ', {exact: true})).toBeVisible();
     await expect(page.getByRole('cell', {name: 'Test sponsor'})).toBeVisible();
+});
+
+test('NekoPass purchase history page requires sign-in and supports sync, cancel, and delete', async ({page, baseURL}) => {
+    await mockFrontendRoutes({page, baseURL});
+    await page.goto('/pass/orders');
+    await expect(page).toHaveURL('/sign-in?to=/pass/orders');
+
+    await mockFrontend({page, baseURL});
+    await mockPassPlan(page, [
+        {period: 'month', enabled: true, priceCents: 990, currency: 'CNY', maxUnits: 12},
+        {period: 'year', enabled: true, priceCents: 9900, currency: 'CNY', maxUnits: 1},
+    ]);
+
+    const pendingSyncOrder = {
+        id: 'ord_pending_sync',
+        planCode: 'neko_pass',
+        period: 'month',
+        units: 3,
+        status: 'pending',
+        currency: 'CNY',
+        amountCents: 2970,
+        checkoutUrl: 'https://checkout.creem.io/resume-sync',
+        createdAt: '2026-12-13T10:05:00Z',
+    };
+    const pendingCancelOrder = {
+        id: 'ord_pending_cancel',
+        planCode: 'neko_pass',
+        period: 'month',
+        units: 1,
+        status: 'pending',
+        currency: 'CNY',
+        amountCents: 990,
+        checkoutUrl: 'https://checkout.creem.io/resume-cancel',
+        createdAt: '2026-12-13T09:30:00Z',
+    };
+    const expiredOrder = {
+        id: 'ord_expired',
+        planCode: 'neko_pass',
+        period: 'year',
+        units: 1,
+        status: 'expired',
+        currency: 'CNY',
+        amountCents: 9900,
+        createdAt: '2026-12-12T10:00:00Z',
+    };
+
+    let syncedFromReturn = false;
+    await page.route('**/api/subscription/orders', route => respond(route, {
+        orders: [pendingSyncOrder, pendingCancelOrder, expiredOrder],
+    }));
+    await page.route('**/api/subscription/orders/ord_pending_sync/sync', route => {
+        syncedFromReturn = true;
+        return respond(route, {
+            ...pendingSyncOrder,
+            status: 'paid',
+            checkoutUrl: undefined,
+            paidAt: '2026-12-13T10:06:00Z',
+        });
+    });
+    await page.route('**/api/subscription/orders/ord_pending_cancel/cancel', route => {
+        expect(route.request().method()).toBe('POST');
+        return respond(route, {
+            ...pendingCancelOrder,
+            status: 'canceled',
+            checkoutUrl: undefined,
+            canceledAt: '2026-12-13T10:07:00Z',
+        });
+    });
+    await page.route('**/api/subscription/orders/ord_pending_cancel', route => {
+        expect(route.request().method()).toBe('DELETE');
+        return respond(route, '订单已删除');
+    });
+
+    await page.goto('/pass');
+    await expect(page.getByText('ord_pending_sync')).toHaveCount(0);
+    await page.getByRole('link', {name: '购买记录'}).click();
+    await expect(page).toHaveURL('/pass/orders');
+    await expect(page.getByRole('heading', {name: '购买记录'})).toBeVisible();
+
+    const syncItem = page.locator('li', {hasText: 'ord_pending_sync'});
+    const cancelItem = page.locator('li', {hasText: 'ord_pending_cancel'});
+    const expiredItem = page.locator('li', {hasText: 'ord_expired'});
+
+    await expect(syncItem.getByText('NekoPass · 3 个月', {exact: true})).toBeVisible();
+    await expect(syncItem.getByRole('link', {name: '继续支付'})).toHaveAttribute('href', 'https://checkout.creem.io/resume-sync');
+    await expect(expiredItem.getByText('未支付', {exact: true})).toBeVisible();
+    await expect(expiredItem.getByRole('button')).toHaveCount(0);
+
+    await syncItem.getByRole('button', {name: '刷新状态'}).click();
+    await expect(syncItem.getByText('已支付', {exact: true})).toBeVisible();
+    await expect(syncItem.getByRole('link', {name: '继续支付'})).toHaveCount(0);
+
+    await cancelItem.getByRole('button', {name: '取消订单'}).click();
+    await expect(cancelItem.getByText('已取消', {exact: true})).toBeVisible();
+    await expect(cancelItem.getByRole('link', {name: '继续支付'})).toHaveCount(0);
+    await expect(cancelItem.getByRole('button', {name: '取消订单'})).toHaveCount(0);
+
+    await cancelItem.getByRole('button', {name: '删除'}).click();
+    await expect(cancelItem).toHaveCount(0);
+    await expect(syncItem).toBeVisible();
+    await expect(expiredItem).toBeVisible();
+
+    await page.getByRole('link', {name: '返回 NekoPass'}).click();
+    await expect(page).toHaveURL('/pass');
+
+    // Empty purchase history shows the empty state.
+    await page.route('**/api/subscription/orders', route => respond(route, {orders: []}));
+    await page.goto('/pass/orders');
+    await expect(page.getByText('暂无购买记录', {exact: true})).toBeVisible();
+
+    // Returning from checkout auto-syncs the latest pending order in the background.
+    syncedFromReturn = false;
+    await page.route('**/api/subscription/orders', route => respond(route, {orders: [pendingSyncOrder]}));
+    const syncDone = page.waitForResponse('**/api/subscription/orders/ord_pending_sync/sync');
+    await page.goto('/pass?checkout=returned');
+    await syncDone;
+    expect(syncedFromReturn).toBe(true);
 });

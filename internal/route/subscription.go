@@ -1,10 +1,13 @@
 package route
 
 import (
+	stdctx "context"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/cockroachdb/errors"
+	"github.com/rs/xid"
 	"github.com/sirupsen/logrus"
 
 	"github.com/wuhan005/NekoBox/internal/conf"
@@ -96,7 +99,7 @@ func (h *SubscriptionHandler) Checkout(ctx context.Context, f form.CheckoutSubsc
 	}
 
 	requestContext := ctx.Request().Context()
-	plan, err := db.Subscriptions.ByCodeAndPeriod(requestContext, f.Code, period)
+	plan, err := db.Subscriptions.GetByCodeAndPeriod(requestContext, f.Code, period)
 	if errors.Is(err, db.ErrSubscriptionNotExist) {
 		return ctx.Error(http.StatusNotFound, "subscription::plan_not_found")
 	}
@@ -126,7 +129,10 @@ func (h *SubscriptionHandler) Checkout(ctx context.Context, f form.CheckoutSubsc
 
 	// A signed reference also protects account attribution on shared Creem payment links.
 	userID := strconv.FormatUint(uint64(ctx.User.ID), 10)
+	requestID := "ord_" + xid.New().String()
+
 	checkout, err := h.creem.CreateCheckout(requestContext, creem.CreateCheckoutOptions{
+		RequestID:  requestID,
 		ProductID:  product.ID,
 		Units:      units,
 		SuccessURL: conf.App.ExternalURL + "/pass?checkout=returned",
@@ -135,7 +141,273 @@ func (h *SubscriptionHandler) Checkout(ctx context.Context, f form.CheckoutSubsc
 	if err != nil {
 		return creemCheckoutError(ctx, err)
 	}
-	return ctx.Success(response.SubscriptionCheckout{URL: checkout.URL})
+
+	if _, err := db.SubscriptionOrders.Create(requestContext, db.CreateSubscriptionOrderOptions{
+		UserID:           ctx.User.ID,
+		SubscriptionID:   plan.ID,
+		PlanCode:         plan.Code,
+		Period:           plan.Period,
+		Units:            units,
+		RequestID:        requestID,
+		CreemCheckoutID:  checkout.ID,
+		CheckoutURL:      checkout.URL,
+		Currency:         plan.Currency,
+		AmountCents:      plan.PriceCents * int64(units),
+		CreemCurrency:    expectedCurrency,
+		CreemAmountCents: expectedPriceCents * int64(units),
+		ExpiresAt:        time.Now().UTC().Add(db.SubscriptionOrderTTL),
+	}); err != nil {
+		logrus.WithContext(requestContext).WithError(err).Error("Failed to record pending subscription order")
+		return ctx.ServerError()
+	}
+
+	return ctx.Success(response.SubscriptionCheckout{URL: checkout.URL, OrderID: requestID})
+}
+
+// ListOrders returns the signed-in user's subscription purchase records.
+// @Summary List subscription orders
+// @Tags Subscriptions
+// @Produce json
+// @Security SessionToken
+// @Success 200 {object} response.SubscriptionOrderList
+// @Failure 401 {string} string "Sign-in required"
+// @Failure 500 {string} string "Internal server error"
+// @ID listSubscriptionOrders
+// @Router /subscription/orders [get]
+func (*SubscriptionHandler) ListOrders(ctx context.Context) error {
+	requestContext := ctx.Request().Context()
+	now := time.Now().UTC()
+
+	orders, err := db.SubscriptionOrders.ListByUser(requestContext, ctx.User.ID, now, 50)
+	if err != nil {
+		logrus.WithContext(requestContext).WithError(err).Error("Failed to list subscription orders")
+		return ctx.ServerError()
+	}
+
+	items := make([]response.SubscriptionOrder, 0, len(orders))
+	for _, order := range orders {
+		items = append(items, toSubscriptionOrderResponse(order, now))
+	}
+
+	return ctx.Success(response.SubscriptionOrderList{Orders: items})
+}
+
+// SyncOrder refreshes a pending subscription order against Creem on demand.
+// @Summary Sync a subscription order status
+// @Tags Subscriptions
+// @Produce json
+// @Security SessionToken
+// @Param orderID path string true "Order ID"
+// @Success 200 {object} response.SubscriptionOrder
+// @Failure 401 {string} string "Sign-in required"
+// @Failure 404 {string} string "Order not found"
+// @Failure 500 {string} string "Internal server error"
+// @Failure 502 {string} string "Creem checkout unavailable"
+// @ID syncSubscriptionOrder
+// @Router /subscription/orders/{orderID}/sync [post]
+func (h *SubscriptionHandler) SyncOrder(ctx context.Context) error {
+	requestContext := ctx.Request().Context()
+	orderID := ctx.Param("orderID")
+
+	order, err := db.SubscriptionOrders.GetByUserAndRequestID(requestContext, ctx.User.ID, orderID)
+	if errors.Is(err, db.ErrSubscriptionOrderNotExist) {
+		return ctx.Error(http.StatusNotFound, "subscription::order_not_found")
+	}
+	if err != nil {
+		logrus.WithContext(requestContext).WithError(err).Error("Failed to load subscription order")
+		return ctx.ServerError()
+	}
+
+	now := time.Now().UTC()
+	if order.Status != db.SubscriptionOrderStatusPending {
+		return ctx.Success(toSubscriptionOrderResponse(order, now))
+	}
+
+	if conf.Creem.Ready() && order.CreemCheckoutID != "" {
+		checkout, err := h.creem.GetCheckout(requestContext, order.CreemCheckoutID)
+		if err != nil {
+			return creemCheckoutError(ctx, err)
+		}
+
+		switch checkout.Status {
+		case creem.CheckoutStatusExpired:
+			if err := db.SubscriptionOrders.MarkExpired(requestContext, order.ID); err != nil {
+				logrus.WithContext(requestContext).WithError(err).Error("Failed to mark subscription order expired")
+				return ctx.ServerError()
+			}
+
+		case creem.CheckoutStatusCompleted:
+			if checkout.Order != nil && checkout.Order.Status == "paid" &&
+				checkout.Order.ID != "" && !checkout.Order.CreatedAt.IsZero() {
+				if err := fulfillPaidOrder(requestContext, order, checkout); err != nil {
+					logrus.WithContext(requestContext).WithError(err).Error("Failed to fulfill synced subscription order")
+					return ctx.ServerError()
+				}
+			}
+
+		default:
+			if !now.Before(order.ExpiresAt) {
+				if err := db.SubscriptionOrders.MarkExpired(requestContext, order.ID); err != nil {
+					logrus.WithContext(requestContext).WithError(err).Error("Failed to mark stale subscription order expired")
+					return ctx.ServerError()
+				}
+			}
+		}
+	} else if !now.Before(order.ExpiresAt) {
+		if err := db.SubscriptionOrders.MarkExpired(requestContext, order.ID); err != nil {
+			logrus.WithContext(requestContext).WithError(err).Error("Failed to mark stale subscription order expired")
+			return ctx.ServerError()
+		}
+	}
+
+	updated, err := db.SubscriptionOrders.GetByUserAndRequestID(requestContext, ctx.User.ID, orderID)
+	if err != nil {
+		logrus.WithContext(requestContext).WithError(err).Error("Failed to reload subscription order")
+		return ctx.ServerError()
+	}
+
+	return ctx.Success(toSubscriptionOrderResponse(updated, time.Now().UTC()))
+}
+
+// CancelOrder cancels a pending subscription order belonging to the signed-in user.
+// @Summary Cancel a pending subscription order
+// @Tags Subscriptions
+// @Produce json
+// @Security SessionToken
+// @Param orderID path string true "Order ID"
+// @Success 200 {object} response.SubscriptionOrder
+// @Failure 400 {string} string "Order cannot be canceled"
+// @Failure 401 {string} string "Sign-in required"
+// @Failure 404 {string} string "Order not found"
+// @Failure 500 {string} string "Internal server error"
+// @ID cancelSubscriptionOrder
+// @Router /subscription/orders/{orderID}/cancel [post]
+func (*SubscriptionHandler) CancelOrder(ctx context.Context) error {
+	requestContext := ctx.Request().Context()
+	orderID := ctx.Param("orderID")
+	now := time.Now().UTC()
+
+	order, err := db.SubscriptionOrders.Cancel(requestContext, ctx.User.ID, orderID, now)
+	if errors.Is(err, db.ErrSubscriptionOrderNotExist) {
+		return ctx.Error(http.StatusNotFound, "subscription::order_not_found")
+	}
+	if errors.Is(err, db.ErrSubscriptionOrderCannotCancel) {
+		return ctx.Error(http.StatusBadRequest, "subscription::order_cannot_cancel")
+	}
+	if err != nil {
+		logrus.WithContext(requestContext).WithError(err).Error("Failed to cancel subscription order")
+		return ctx.ServerError()
+	}
+
+	return ctx.Success(toSubscriptionOrderResponse(order, now))
+}
+
+// DeleteOrder hides a canceled subscription order from the signed-in user's purchase history.
+// @Summary Hide a canceled subscription order
+// @Tags Subscriptions
+// @Produce json
+// @Security SessionToken
+// @Param orderID path string true "Order ID"
+// @Success 200 {string} string "Order deleted"
+// @Failure 400 {string} string "Order cannot be deleted"
+// @Failure 401 {string} string "Sign-in required"
+// @Failure 404 {string} string "Order not found"
+// @Failure 500 {string} string "Internal server error"
+// @ID deleteSubscriptionOrder
+// @Router /subscription/orders/{orderID} [delete]
+func (*SubscriptionHandler) DeleteOrder(ctx context.Context) error {
+	requestContext := ctx.Request().Context()
+	orderID := ctx.Param("orderID")
+
+	err := db.SubscriptionOrders.Hide(requestContext, ctx.User.ID, orderID, time.Now().UTC())
+	if errors.Is(err, db.ErrSubscriptionOrderNotExist) {
+		return ctx.Error(http.StatusNotFound, "subscription::order_not_found")
+	}
+	if errors.Is(err, db.ErrSubscriptionOrderCannotHide) {
+		return ctx.Error(http.StatusBadRequest, "subscription::order_cannot_delete")
+	}
+	if err != nil {
+		logrus.WithContext(requestContext).WithError(err).Error("Failed to hide subscription order")
+		return ctx.ServerError()
+	}
+
+	return ctx.SuccessMessage("subscription::order_deleted")
+}
+
+func fulfillPaidOrder(ctx stdctx.Context, order db.SubscriptionOrder, checkout creem.Checkout) error {
+	units := checkout.EffectiveUnits()
+	if units <= 0 || units > db.MaxSubscriptionGrantUnits {
+		return errors.Errorf("invalid checkout units %d", units)
+	}
+
+	plan, err := db.Subscriptions.GetByID(ctx, order.SubscriptionID)
+	if err != nil {
+		return err
+	}
+
+	if err := db.UserSubscriptions.Grant(ctx, order.UserID, plan, units, checkout.Order.ID, checkout.Order.CreatedAt); err != nil {
+		return err
+	}
+
+	creemCurrency, creemUnitCents := plan.ExpectedCreemPrice()
+	creemAmount := creemUnitCents * int64(units)
+	if checkout.Order.Amount > 0 {
+		creemAmount = checkout.Order.Amount
+	}
+	if checkout.Order.Currency != "" {
+		creemCurrency = checkout.Order.Currency
+	}
+
+	return db.SubscriptionOrders.MarkPaid(ctx, db.MarkSubscriptionOrderPaidOptions{
+		UserID:           order.UserID,
+		SubscriptionID:   plan.ID,
+		PlanCode:         plan.Code,
+		Period:           plan.Period,
+		Units:            units,
+		RequestID:        order.RequestID,
+		CreemCheckoutID:  order.CreemCheckoutID,
+		CreemOrderID:     checkout.Order.ID,
+		Currency:         plan.Currency,
+		AmountCents:      plan.PriceCents * int64(units),
+		CreemCurrency:    creemCurrency,
+		CreemAmountCents: creemAmount,
+		PaidAt:           checkout.Order.CreatedAt,
+	})
+}
+
+func toSubscriptionOrderResponse(order db.SubscriptionOrder, now time.Time) response.SubscriptionOrder {
+	status := order.EffectiveStatus(now)
+	resp := response.SubscriptionOrder{
+		ID:          order.RequestID,
+		PlanCode:    order.PlanCode,
+		Period:      string(order.Period),
+		Units:       order.Units,
+		Status:      string(status),
+		Currency:    order.Currency,
+		AmountCents: order.AmountCents,
+		CreatedAt:   order.CreatedAt.UTC().Format(time.RFC3339),
+	}
+
+	if status == db.SubscriptionOrderStatusPending {
+		resp.CheckoutURL = order.CheckoutURL
+	}
+
+	if order.PaidAt != nil {
+		formatted := order.PaidAt.UTC().Format(time.RFC3339)
+		resp.PaidAt = &formatted
+	}
+
+	if order.CanceledAt != nil {
+		formatted := order.CanceledAt.UTC().Format(time.RFC3339)
+		resp.CanceledAt = &formatted
+	}
+
+	if order.RefundedAt != nil {
+		formatted := order.RefundedAt.UTC().Format(time.RFC3339)
+		resp.RefundedAt = &formatted
+	}
+
+	return resp
 }
 
 func creemCheckoutError(ctx context.Context, err error) error {

@@ -54,10 +54,12 @@ type SubscriptionsStore interface {
 	SeedNekoPass(ctx context.Context) error
 	// ListByCode returns the plans of every billing period sharing the code, shortest period first.
 	ListByCode(ctx context.Context, code string) ([]Subscription, error)
-	// ByCodeAndPeriod returns the plan with the given code and billing period, or ErrSubscriptionNotExist if it does not exist.
-	ByCodeAndPeriod(ctx context.Context, code string, period SubscriptionPeriod) (Subscription, error)
-	// ByCreemProductID returns the plan linked to the given Creem product, or ErrSubscriptionNotExist if it does not exist.
-	ByCreemProductID(ctx context.Context, productID string) (Subscription, error)
+	// GetByID returns the plan with the given ID, or ErrSubscriptionNotExist if it does not exist.
+	GetByID(ctx context.Context, id uint) (Subscription, error)
+	// GetByCodeAndPeriod returns the plan with the given code and billing period, or ErrSubscriptionNotExist if it does not exist.
+	GetByCodeAndPeriod(ctx context.Context, code string, period SubscriptionPeriod) (Subscription, error)
+	// GetByCreemProductID returns the plan linked to the given Creem product, or ErrSubscriptionNotExist if it does not exist.
+	GetByCreemProductID(ctx context.Context, productID string) (Subscription, error)
 	// LinkCreemProduct binds a Creem product and its settlement price to the subscription, optionally enabling it.
 	LinkCreemProduct(ctx context.Context, id uint, opts LinkCreemProductOptions) error
 }
@@ -156,11 +158,15 @@ func (db *subscriptions) ListByCode(ctx context.Context, code string) ([]Subscri
 	return plans, nil
 }
 
-func (db *subscriptions) ByCodeAndPeriod(ctx context.Context, code string, period SubscriptionPeriod) (Subscription, error) {
+func (db *subscriptions) GetByID(ctx context.Context, id uint) (Subscription, error) {
+	return db.getBy(ctx, "id = ?", id)
+}
+
+func (db *subscriptions) GetByCodeAndPeriod(ctx context.Context, code string, period SubscriptionPeriod) (Subscription, error) {
 	return db.getBy(ctx, "code = ? AND period = ?", code, period)
 }
 
-func (db *subscriptions) ByCreemProductID(ctx context.Context, productID string) (Subscription, error) {
+func (db *subscriptions) GetByCreemProductID(ctx context.Context, productID string) (Subscription, error) {
 	return db.getBy(ctx, "creem_product_id = ?", productID)
 }
 

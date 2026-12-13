@@ -29,19 +29,20 @@ type creemTestTransport func(*http.Request) (*http.Response, error)
 func (f creemTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
-	database, _ := dbutil.NewTestDB(t, &db.User{}, &db.Subscription{}, &db.UserSubscription{}, &db.SubscriptionRefund{}, &db.SubscriptionFeature{})
+	database, _ := dbutil.NewTestDB(t, &db.User{}, &db.Subscription{}, &db.SubscriptionOrder{}, &db.UserSubscription{}, &db.SubscriptionRefund{}, &db.SubscriptionFeature{})
 	users, creem, app, captcha, recaptcha, redis, transport := db.Users, conf.Creem, conf.App, conf.Captcha, conf.Recaptcha, conf.Redis, creemTransport
-	subscriptions, userSubscriptions, subscriptionFeatures := db.Subscriptions, db.UserSubscriptions, db.SubscriptionFeatures
+	subscriptions, subscriptionOrders, userSubscriptions, subscriptionFeatures := db.Subscriptions, db.SubscriptionOrders, db.UserSubscriptions, db.SubscriptionFeatures
 	subscriptionRefunds := db.SubscriptionRefunds
 	systemSettings := db.SystemSettings
 	t.Cleanup(func() {
 		db.Users, conf.Creem, conf.App, conf.Captcha, conf.Recaptcha, conf.Redis, creemTransport = users, creem, app, captcha, recaptcha, redis, transport
-		db.Subscriptions, db.UserSubscriptions, db.SubscriptionFeatures = subscriptions, userSubscriptions, subscriptionFeatures
+		db.Subscriptions, db.SubscriptionOrders, db.UserSubscriptions, db.SubscriptionFeatures = subscriptions, subscriptionOrders, userSubscriptions, subscriptionFeatures
 		db.SubscriptionRefunds = subscriptionRefunds
 		db.SystemSettings = systemSettings
 	})
 	db.Users = db.NewUsersStore(database)
 	db.Subscriptions = db.NewSubscriptionsStore(database)
+	db.SubscriptionOrders = db.NewSubscriptionOrdersStore(database)
 	db.UserSubscriptions = db.NewUserSubscriptionsStore(database)
 	db.SubscriptionRefunds = db.NewSubscriptionRefundsStore(database)
 	db.SubscriptionFeatures = db.NewSubscriptionFeaturesStore(database)
@@ -50,7 +51,7 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	conf.App.ExternalURL = "https://box.example.test"
 	ctx := context.Background()
 	require.NoError(t, db.Subscriptions.SeedNekoPass(ctx))
-	plan, err := db.Subscriptions.ByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
+	plan, err := db.Subscriptions.GetByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
 	require.NoError(t, err)
 	productID, otherProductID := "prod_pass", "prod_other"
 	const priceCents = 1250
@@ -86,6 +87,8 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	expectedUnits := 1
 	creemPriceCents, creemCurrency := int64(priceCents), "USD"
 	var unavailableMethod string
+	checkoutSeq := 0
+	checkoutResponses := map[string]string{}
 	creemTransport = creemTestTransport(func(r *http.Request) (*http.Response, error) {
 		require.Equal(t, "test-api.creem.io", r.URL.Host)
 		require.Equal(t, conf.Creem.APIKey, r.Header.Get("x-api-key"))
@@ -99,19 +102,30 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 				expectedProduct, billingType, creemPriceCents, creemCurrency)
 		case "POST /v1/checkouts":
 			var input struct {
+				RequestID  string            `json:"request_id"`
 				ProductID  string            `json:"product_id"`
 				Units      int               `json:"units"`
 				SuccessURL string            `json:"success_url"`
 				Metadata   map[string]string `json:"metadata"`
 			}
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&input))
+			require.NotEmpty(t, input.RequestID)
 			require.Equal(t, expectedProduct, input.ProductID)
 			require.Equal(t, expectedUnits, input.Units)
 			require.Equal(t, "https://box.example.test/pass?checkout=returned", input.SuccessURL)
 			reference := input.Metadata["nekobox_reference"]
 			require.True(t, strings.HasPrefix(reference, strconv.FormatUint(uint64(user.ID), 10)+"."))
 			references[input.ProductID] = reference
-			body = `{"checkout_url":"https://checkout.creem.io/test"}`
+			checkoutSeq++
+			body = fmt.Sprintf(`{"id":"ch_test_%d","status":"pending","request_id":%q,"checkout_url":"https://checkout.creem.io/test"}`,
+				checkoutSeq, input.RequestID)
+		case "GET /v1/checkouts":
+			checkoutID := r.URL.Query().Get("checkout_id")
+			respBody, ok := checkoutResponses[checkoutID]
+			if !ok {
+				return &http.Response{StatusCode: http.StatusNotFound, Body: http.NoBody}, nil
+			}
+			body = respBody
 		default:
 			return nil, fmt.Errorf("unexpected Creem request %s %s", r.Method, r.URL)
 		}
@@ -195,17 +209,47 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	unavailableMethod = ""
 	checkout := send(http.MethodPost, checkoutPath, auth.Data.SessionID, passCheckoutBody, "")
 	require.Equal(t, http.StatusOK, checkout.Code, checkout.Body.String())
-	require.JSONEq(t, `{"data":{"url":"https://checkout.creem.io/test"}}`, checkout.Body.String())
+	var checkoutResp struct{ Data response.SubscriptionCheckout }
+	require.NoError(t, json.Unmarshal(checkout.Body.Bytes(), &checkoutResp))
+	require.Equal(t, "https://checkout.creem.io/test", checkoutResp.Data.URL)
+	require.NotEmpty(t, checkoutResp.Data.OrderID)
+	firstOrderID := checkoutResp.Data.OrderID
+
 	expectedUnits = 3
 	multiUnitCheckout := send(http.MethodPost, checkoutPath, auth.Data.SessionID, `{"code":"neko_pass","period":"month","units":3}`, "")
 	require.Equal(t, http.StatusOK, multiUnitCheckout.Code, multiUnitCheckout.Body.String())
+	var multiUnitResp struct{ Data response.SubscriptionCheckout }
+	require.NoError(t, json.Unmarshal(multiUnitCheckout.Body.Bytes(), &multiUnitResp))
+	multiUnitOrderID := multiUnitResp.Data.OrderID
 	expectedUnits = 1
+
+	// Orders listing & on-demand Creem sync (expired & completed).
+	require.Equal(t, http.StatusUnauthorized, send(http.MethodGet, "/api/subscription/orders", "", "", "").Code)
+	require.Equal(t, http.StatusNotFound, send(http.MethodPost, "/api/subscription/orders/missing/sync", auth.Data.SessionID, "", "").Code)
+
+	ordersRes := send(http.MethodGet, "/api/subscription/orders", auth.Data.SessionID, "", "")
+	require.Equal(t, http.StatusOK, ordersRes.Code, ordersRes.Body.String())
+	var orderList struct{ Data response.SubscriptionOrderList }
+	require.NoError(t, json.Unmarshal(ordersRes.Body.Bytes(), &orderList))
+	require.Len(t, orderList.Data.Orders, 2)
+	require.Equal(t, multiUnitOrderID, orderList.Data.Orders[0].ID)
+	require.Equal(t, "pending", orderList.Data.Orders[0].Status)
+	require.Equal(t, 3, orderList.Data.Orders[0].Units)
+	require.Equal(t, "https://checkout.creem.io/test", orderList.Data.Orders[0].CheckoutURL)
+
+	checkoutResponses["ch_test_1"] = `{"id":"ch_test_1","status":"expired"}`
+	syncExpired := send(http.MethodPost, "/api/subscription/orders/"+firstOrderID+"/sync", auth.Data.SessionID, "", "")
+	require.Equal(t, http.StatusOK, syncExpired.Code, syncExpired.Body.String())
+	var syncedOrder struct{ Data response.SubscriptionOrder }
+	require.NoError(t, json.Unmarshal(syncExpired.Body.Bytes(), &syncedOrder))
+	require.Equal(t, "expired", syncedOrder.Data.Status)
+	require.Empty(t, syncedOrder.Data.CheckoutURL)
 	billingType = "recurring"
 	require.Equal(t, http.StatusBadGateway, send(http.MethodPost, checkoutPath, auth.Data.SessionID, passCheckoutBody, "").Code)
 
 	// CNY display price with separate USD Creem settlement price.
 	billingType = "onetime"
-	yearlyPlan, err := db.Subscriptions.ByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodYear)
+	yearlyPlan, err := db.Subscriptions.GetByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodYear)
 	require.NoError(t, err)
 
 	require.NoError(t, db.Subscriptions.LinkCreemProduct(ctx, yearlyPlan.ID, db.LinkCreemProductOptions{
@@ -217,6 +261,43 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 
 	yearlyCheckout := send(http.MethodPost, checkoutPath, auth.Data.SessionID, `{"code":"neko_pass","period":"year"}`, "")
 	require.Equal(t, http.StatusOK, yearlyCheckout.Code, yearlyCheckout.Body.String())
+	var yearlyCheckoutResp struct{ Data response.SubscriptionCheckout }
+	require.NoError(t, json.Unmarshal(yearlyCheckout.Body.Bytes(), &yearlyCheckoutResp))
+	yearlyOrderID := yearlyCheckoutResp.Data.OrderID
+
+	// Pending orders can be canceled, and only canceled orders can be hidden from the user.
+	require.Equal(t, http.StatusUnauthorized, send(http.MethodPost, "/api/subscription/orders/"+yearlyOrderID+"/cancel", "", "", "").Code)
+	require.Equal(t, http.StatusUnauthorized, send(http.MethodDelete, "/api/subscription/orders/"+yearlyOrderID, "", "", "").Code)
+	require.Equal(t, http.StatusNotFound, send(http.MethodPost, "/api/subscription/orders/missing/cancel", auth.Data.SessionID, "", "").Code)
+	require.Equal(t, http.StatusNotFound, send(http.MethodDelete, "/api/subscription/orders/missing", auth.Data.SessionID, "", "").Code)
+	require.Equal(t, http.StatusBadRequest, send(http.MethodDelete, "/api/subscription/orders/"+yearlyOrderID, auth.Data.SessionID, "", "").Code)
+
+	cancelRes := send(http.MethodPost, "/api/subscription/orders/"+yearlyOrderID+"/cancel", auth.Data.SessionID, "", "")
+	require.Equal(t, http.StatusOK, cancelRes.Code, cancelRes.Body.String())
+	var canceledOrder struct{ Data response.SubscriptionOrder }
+	require.NoError(t, json.Unmarshal(cancelRes.Body.Bytes(), &canceledOrder))
+	require.Equal(t, "canceled", canceledOrder.Data.Status)
+	require.NotNil(t, canceledOrder.Data.CanceledAt)
+	require.Empty(t, canceledOrder.Data.CheckoutURL)
+
+	require.Equal(t, http.StatusBadRequest, send(http.MethodPost, "/api/subscription/orders/"+yearlyOrderID+"/cancel", auth.Data.SessionID, "", "").Code)
+
+	deleteRes := send(http.MethodDelete, "/api/subscription/orders/"+yearlyOrderID, auth.Data.SessionID, "", "")
+	require.Equal(t, http.StatusOK, deleteRes.Code, deleteRes.Body.String())
+	require.Equal(t, http.StatusNotFound, send(http.MethodDelete, "/api/subscription/orders/"+yearlyOrderID, auth.Data.SessionID, "", "").Code)
+
+	// Hidden orders disappear from the user's list while remaining in the database.
+	afterDeleteListRes := send(http.MethodGet, "/api/subscription/orders", auth.Data.SessionID, "", "")
+	require.Equal(t, http.StatusOK, afterDeleteListRes.Code, afterDeleteListRes.Body.String())
+	require.NoError(t, json.Unmarshal(afterDeleteListRes.Body.Bytes(), &orderList))
+	for _, item := range orderList.Data.Orders {
+		require.NotEqual(t, yearlyOrderID, item.ID)
+	}
+
+	var hiddenOrder db.SubscriptionOrder
+	require.NoError(t, database.Where("request_id = ?", yearlyOrderID).Take(&hiddenOrder).Error)
+	require.Equal(t, db.SubscriptionOrderStatusCanceled, hiddenOrder.Status)
+	require.NotNil(t, hiddenOrder.HiddenAt)
 
 	creemPriceCents = 1483
 	require.Equal(t, http.StatusBadGateway, send(http.MethodPost, checkoutPath, auth.Data.SessionID, `{"code":"neko_pass","period":"year"}`, "").Code)
@@ -350,4 +431,20 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	require.WithinDuration(t, paidAt, renewal.StartsAt, 0)
 	require.True(t, renewal.EndsAt.After(paidAt.AddDate(0, 2, 20)))
 	require.Equal(t, true, profile().Features["avatar_badge"])
+
+	// Sync a pending order whose Creem checkout completed (fallback fulfillment without webhook).
+	checkoutResponses["ch_test_2"] = fmt.Sprintf(
+		`{"id":"ch_test_2","status":"completed","request_id":%q,"units":3,"order":{"id":"ord_synced","product":%q,"status":"paid","amount":3750,"currency":"USD","created_at":%q}}`,
+		multiUnitOrderID, productID, paidAt.Format(time.RFC3339Nano),
+	)
+	syncPaid := send(http.MethodPost, "/api/subscription/orders/"+multiUnitOrderID+"/sync", auth.Data.SessionID, "", "")
+	require.Equal(t, http.StatusOK, syncPaid.Code, syncPaid.Body.String())
+	require.NoError(t, json.Unmarshal(syncPaid.Body.Bytes(), &syncedOrder))
+	require.Equal(t, "paid", syncedOrder.Data.Status)
+	require.NotNil(t, syncedOrder.Data.PaidAt)
+	require.Empty(t, syncedOrder.Data.CheckoutURL)
+
+	var syncedPeriod db.UserSubscription
+	require.NoError(t, database.Where("creem_order_id = ?", "ord_synced").Take(&syncedPeriod).Error)
+	require.Equal(t, user.ID, syncedPeriod.UserID)
 }

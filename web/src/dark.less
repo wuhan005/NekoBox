@@ -253,6 +253,52 @@ html[data-theme="dark"] {
     color: @dark-emphasis-color;
   }
 
+  .pass-order-item {
+    border-top-color: @dark-border;
+  }
+
+  .pass-order-plan,
+  .pass-order-amount {
+    color: @dark-emphasis-color;
+  }
+
+  .pass-order-status-pending {
+    background-color: fade(@global-warning-background, 18%);
+    color: lighten(@global-warning-background, 14%);
+  }
+
+  .pass-order-status-paid {
+    background-color: fade(@global-success-background, 16%);
+    color: lighten(@global-success-background, 10%);
+  }
+
+  .pass-order-status-canceled,
+  .pass-order-status-expired {
+    background-color: @dark-surface-muted;
+    color: @dark-muted-color;
+  }
+
+  .pass-order-status-refunded {
+    background-color: fade(@global-danger-background, 16%);
+    color: lighten(@global-danger-background, 10%);
+  }
+
+  .pass-order-action-muted {
+    color: @dark-muted-color;
+
+    &:hover:not(:disabled) {
+      color: @dark-emphasis-color;
+    }
+  }
+
+  .pass-order-action-danger {
+    color: lighten(@global-danger-background, 10%);
+
+    &:hover:not(:disabled) {
+      color: lighten(@global-danger-background, 18%);
+    }
+  }
+
   // ===== 表单 ===== //
   .uk-input,
   .uk-select,

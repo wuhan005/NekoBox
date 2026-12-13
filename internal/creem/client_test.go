@@ -80,22 +80,52 @@ func TestClientCreateProduct(t *testing.T) {
 
 func TestClientCreateCheckout(t *testing.T) {
 	want := CreateCheckoutOptions{
-		ProductID: "prod_pass", Units: 3, SuccessURL: "https://box.example/pass?checkout=returned",
-		Metadata: map[string]string{"nekobox_reference": "signed-reference"},
+		RequestID:  "ord_req_1",
+		ProductID:  "prod_pass",
+		Units:      3,
+		SuccessURL: "https://box.example/pass?checkout=returned",
+		Metadata:   map[string]string{"nekobox_reference": "signed-reference"},
 	}
+
 	client := NewClient("creem_test_example", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		require.Equal(t, http.MethodPost, r.Method)
 		require.Equal(t, "https://test-api.creem.io/v1/checkouts", r.URL.String())
 		require.Equal(t, "application/json", r.Header.Get("Content-Type"))
+
 		var opts CreateCheckoutOptions
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&opts))
 		require.Equal(t, want, opts)
+
 		return &http.Response{StatusCode: http.StatusCreated, Body: io.NopCloser(strings.NewReader(
-			`{"checkout_url":"https://checkout.creem.io/pay"}`))}, nil
+			`{"id":"ch_123","status":"pending","request_id":"ord_req_1","checkout_url":"https://checkout.creem.io/pay"}`))}, nil
 	}))
+
 	checkout, err := client.CreateCheckout(t.Context(), want)
 	require.NoError(t, err)
-	require.Equal(t, Checkout{URL: "https://checkout.creem.io/pay"}, checkout)
+	require.Equal(t, Checkout{
+		ID: "ch_123", Status: CheckoutStatusPending, RequestID: "ord_req_1", URL: "https://checkout.creem.io/pay",
+	}, checkout)
+}
+
+func TestClientGetCheckout(t *testing.T) {
+	client := NewClient("creem_test_example", roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		require.Equal(t, http.MethodGet, r.Method)
+		require.Equal(t, "https://test-api.creem.io/v1/checkouts?checkout_id=ch_123%2Fabc", r.URL.String())
+
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(
+			`{"id":"ch_123/abc","status":"completed","request_id":"ord_req_1","units":2,"order":{"id":"ord_99","product":"prod_pass","status":"paid","amount":296,"currency":"USD","created_at":"2026-01-31T12:00:00Z"}}`))}, nil
+	}))
+
+	checkout, err := client.GetCheckout(t.Context(), "ch_123/abc")
+	require.NoError(t, err)
+	require.Equal(t, "ch_123/abc", checkout.ID)
+	require.Equal(t, CheckoutStatusCompleted, checkout.Status)
+	require.Equal(t, "ord_req_1", checkout.RequestID)
+	require.Equal(t, 2, checkout.EffectiveUnits())
+	require.NotNil(t, checkout.Order)
+	require.Equal(t, "ord_99", checkout.Order.ID)
+	require.Equal(t, int64(296), checkout.Order.Amount)
+	require.Equal(t, "USD", checkout.Order.Currency)
 }
 
 func TestClientRejectsUnusableCheckoutResponses(t *testing.T) {

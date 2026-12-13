@@ -89,7 +89,7 @@ func TestSeedCreemSubscriptions(t *testing.T) {
 	require.NoError(t, seedCreemSubscriptions(ctx, store, nil, dryRun))
 	require.Empty(t, created)
 
-	monthly, err := store.ByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
+	monthly, err := store.GetByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
 	require.NoError(t, err)
 	require.Empty(t, monthly.CreemProductID)
 
@@ -118,7 +118,7 @@ func TestSeedCreemSubscriptions(t *testing.T) {
 		},
 	}, created)
 
-	monthly, err = store.ByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
+	monthly, err = store.GetByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
 	require.NoError(t, err)
 	require.Equal(t, "prod_seed_1", monthly.CreemProductID)
 	require.Equal(t, "CNY", monthly.Currency)
@@ -127,7 +127,7 @@ func TestSeedCreemSubscriptions(t *testing.T) {
 	require.Equal(t, int64(148), monthly.CreemPriceCents)
 	require.False(t, monthly.Enabled)
 
-	yearly, err := store.ByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodYear)
+	yearly, err := store.GetByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodYear)
 	require.NoError(t, err)
 	require.Equal(t, "prod_seed_2", yearly.CreemProductID)
 	require.Equal(t, "CNY", yearly.Currency)
@@ -142,12 +142,12 @@ func TestSeedCreemSubscriptions(t *testing.T) {
 	require.NoError(t, seedCreemSubscriptions(ctx, store, client, enableOpts))
 	require.Len(t, created, 2)
 
-	monthly, err = store.ByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
+	monthly, err = store.GetByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
 	require.NoError(t, err)
 	require.True(t, monthly.Enabled)
 	require.True(t, monthly.CanPurchase())
 
-	yearly, err = store.ByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodYear)
+	yearly, err = store.GetByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodYear)
 	require.NoError(t, err)
 	require.True(t, yearly.Enabled)
 	require.True(t, yearly.CanPurchase())
@@ -161,7 +161,7 @@ func TestSeedCreemSubscriptions(t *testing.T) {
 	require.Equal(t, int64(141), created[2].PriceCents)
 	require.Equal(t, int64(1414), created[3].PriceCents)
 
-	monthly, err = store.ByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
+	monthly, err = store.GetByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
 	require.NoError(t, err)
 	require.Equal(t, "prod_seed_3", monthly.CreemProductID)
 	require.Equal(t, int64(141), monthly.CreemPriceCents)
@@ -176,7 +176,7 @@ func TestSeedCreemSubscriptions(t *testing.T) {
 	usdOpts.Code = "usd_plan"
 	require.NoError(t, seedCreemSubscriptions(ctx, store, client, usdOpts))
 
-	usdPlan, err := store.ByCodeAndPeriod(ctx, "usd_plan", db.SubscriptionPeriodMonth)
+	usdPlan, err := store.GetByCodeAndPeriod(ctx, "usd_plan", db.SubscriptionPeriodMonth)
 	require.NoError(t, err)
 	require.Equal(t, "USD", usdPlan.CreemCurrency)
 	require.Equal(t, int64(499), usdPlan.CreemPriceCents)

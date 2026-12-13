@@ -79,6 +79,9 @@ export async function mockFrontendRoutes({page, baseURL}: {page: Page; baseURL?:
             if (path === '/api/mine/settings/language') {
                 return respond(route, request.method() === 'GET' ? {} : 'Saved');
             }
+            if (path === '/api/subscription/orders') {
+                return respond(route, { orders: [] });
+            }
             if (/^\/api\/users\/\w+\/profile$/.test(path)) return respond(route, profile(path.split('/')[3]));
             if (/^\/api\/users\/\w+\/questions$/.test(path)) {
                 return respond(route, request.method() === 'GET' ? {

@@ -130,6 +130,12 @@ func New(db *gorm.DB, notifications *sync.WaitGroup) (*flamego.Flame, error) {
 		f.Group("/subscription", func() {
 			f.Get("/plans/{code}", subscriptionHandler.Plan)
 			f.Post("/checkout", reqUserSignIn, form.Bind(form.CheckoutSubscription{}), subscriptionHandler.Checkout)
+			f.Group("/orders", func() {
+				f.Get("", subscriptionHandler.ListOrders)
+				f.Post("/{orderID}/sync", subscriptionHandler.SyncOrder)
+				f.Post("/{orderID}/cancel", subscriptionHandler.CancelOrder)
+				f.Delete("/{orderID}", subscriptionHandler.DeleteOrder)
+			}, reqUserSignIn)
 		})
 
 		captchaHandler := NewCaptchaHandler()

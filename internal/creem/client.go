@@ -18,6 +18,11 @@ const (
 	TaxModeInclusive   = "inclusive"
 	TaxModeExclusive   = "exclusive"
 	TaxCategorySaaS    = "saas"
+
+	CheckoutStatusPending    = "pending"
+	CheckoutStatusProcessing = "processing"
+	CheckoutStatusCompleted  = "completed"
+	CheckoutStatusExpired    = "expired"
 )
 
 type Client struct {
@@ -53,7 +58,17 @@ type Product struct {
 }
 
 type Checkout struct {
-	URL string `json:"checkout_url"`
+	ID        string `json:"id"`
+	Status    string `json:"status"`
+	RequestID string `json:"request_id"`
+	Units     *int   `json:"units"`
+	URL       string `json:"checkout_url"`
+	Order     *Order `json:"order"`
+}
+
+// EffectiveUnits returns the purchased unit count (defaulting to 1 if omitted), or 0 if invalid.
+func (c Checkout) EffectiveUnits() int {
+	return effectiveUnits(c.Units)
 }
 
 func (c *Client) GetProduct(ctx context.Context, productID string) (Product, error) {
@@ -88,6 +103,7 @@ func (c *Client) CreateProduct(ctx context.Context, opts CreateProductOptions) (
 }
 
 type CreateCheckoutOptions struct {
+	RequestID  string            `json:"request_id,omitempty"`
 	ProductID  string            `json:"product_id"`
 	Units      int               `json:"units,omitempty"`
 	SuccessURL string            `json:"success_url"`
@@ -106,6 +122,12 @@ func (c *Client) CreateCheckout(ctx context.Context, opts CreateCheckoutOptions)
 	}
 
 	return checkout, nil
+}
+
+func (c *Client) GetCheckout(ctx context.Context, checkoutID string) (Checkout, error) {
+	var checkout Checkout
+	err := c.request(ctx, http.MethodGet, "/checkouts?checkout_id="+url.QueryEscape(checkoutID), nil, &checkout)
+	return checkout, err
 }
 
 func (c *Client) request(ctx context.Context, method, path string, payload, result any) error {

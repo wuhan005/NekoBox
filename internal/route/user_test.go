@@ -107,7 +107,7 @@ func TestQuestionImages(t *testing.T) {
 	askerID, asker := signIn("asker")
 	plans := db.NewSubscriptionsStore(database)
 	require.NoError(t, plans.SeedNekoPass(ctx))
-	plan, err := plans.ByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
+	plan, err := plans.GetByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
 	require.NoError(t, err)
 	passes := db.NewUserSubscriptionsStore(database)
 	require.NoError(t, passes.Grant(ctx, askerID, plan, 1, "asker-pass", time.Now().Add(-time.Hour)))

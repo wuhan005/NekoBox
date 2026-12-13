@@ -96,6 +96,15 @@ const allRoutes: Array<RouteRecordRaw> = [
         component: () => import('@/pages/general/Pass.vue'),
     },
     {
+        path: '/pass/orders',
+        name: 'pass-orders',
+        component: () => import('@/pages/general/PassOrders.vue'),
+        meta: {
+            signInRequired: true,
+            titleKey: 'pass.orders.title',
+        },
+    },
+    {
         path: '/sponsor',
         name: 'sponsor',
         component: () => import('@/pages/general/Sponsor.vue'),

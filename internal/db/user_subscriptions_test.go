@@ -31,12 +31,17 @@ func TestSubscriptionPeriods(t *testing.T) {
 		require.Empty(t, plan.CreemProductID)
 		require.False(t, plan.CanPurchase())
 	}
-	got, err := subscriptions.ByCodeAndPeriod(ctx, NekoPassCode, SubscriptionPeriodYear)
+	gotByID, err := subscriptions.GetByID(ctx, yearly.ID)
+	require.NoError(t, err)
+	require.Equal(t, yearly.ID, gotByID.ID)
+	_, err = subscriptions.GetByID(ctx, 999999)
+	require.ErrorIs(t, err, ErrSubscriptionNotExist)
+	got, err := subscriptions.GetByCodeAndPeriod(ctx, NekoPassCode, SubscriptionPeriodYear)
 	require.NoError(t, err)
 	require.Equal(t, yearly.ID, got.ID)
-	_, err = subscriptions.ByCodeAndPeriod(ctx, NekoPassCode, "week")
+	_, err = subscriptions.GetByCodeAndPeriod(ctx, NekoPassCode, "week")
 	require.ErrorIs(t, err, ErrSubscriptionNotExist)
-	_, err = subscriptions.ByCreemProductID(ctx, "prod_unknown")
+	_, err = subscriptions.GetByCreemProductID(ctx, "prod_unknown")
 	require.ErrorIs(t, err, ErrSubscriptionNotExist)
 	user := User{Domain: "pass-owner"}
 	require.NoError(t, database.Create(&user).Error)
@@ -85,7 +90,7 @@ func TestSubscriptionPeriods(t *testing.T) {
 	require.NoError(t, database.Model(&monthly).Update("creem_product_id", "prod_test").Error)
 	require.NoError(t, subscriptions.SeedNekoPass(ctx))
 
-	updated, err := subscriptions.ByCreemProductID(ctx, "prod_test")
+	updated, err := subscriptions.GetByCreemProductID(ctx, "prod_test")
 	require.NoError(t, err)
 	require.Equal(t, monthly.ID, updated.ID)
 	require.False(t, updated.Enabled)
@@ -159,7 +164,7 @@ func TestLinkCreemProduct(t *testing.T) {
 	ctx := context.Background()
 	require.NoError(t, subscriptions.SeedNekoPass(ctx))
 
-	monthly, err := subscriptions.ByCodeAndPeriod(ctx, NekoPassCode, SubscriptionPeriodMonth)
+	monthly, err := subscriptions.GetByCodeAndPeriod(ctx, NekoPassCode, SubscriptionPeriodMonth)
 	require.NoError(t, err)
 
 	require.Error(t, subscriptions.LinkCreemProduct(ctx, monthly.ID, LinkCreemProductOptions{Currency: "USD", PriceCents: 148}))
@@ -170,7 +175,7 @@ func TestLinkCreemProduct(t *testing.T) {
 		ProductID: "prod_month", Currency: "USD", PriceCents: 148, Enable: false,
 	}))
 
-	linked, err := subscriptions.ByCodeAndPeriod(ctx, NekoPassCode, SubscriptionPeriodMonth)
+	linked, err := subscriptions.GetByCodeAndPeriod(ctx, NekoPassCode, SubscriptionPeriodMonth)
 	require.NoError(t, err)
 	require.Equal(t, "prod_month", linked.CreemProductID)
 	require.Equal(t, "USD", linked.CreemCurrency)
@@ -187,7 +192,7 @@ func TestLinkCreemProduct(t *testing.T) {
 		ProductID: "prod_month", Currency: "USD", PriceCents: 148, Enable: true,
 	}))
 
-	enabled, err := subscriptions.ByCodeAndPeriod(ctx, NekoPassCode, SubscriptionPeriodMonth)
+	enabled, err := subscriptions.GetByCodeAndPeriod(ctx, NekoPassCode, SubscriptionPeriodMonth)
 	require.NoError(t, err)
 	require.True(t, enabled.Enabled)
 	require.True(t, enabled.CanPurchase())

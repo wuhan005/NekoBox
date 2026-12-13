@@ -1337,6 +1337,217 @@
                 }
             }
         },
+        "/subscription/orders": {
+            "get": {
+                "security": [
+                    {
+                        "SessionToken": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Subscriptions"
+                ],
+                "summary": "List subscription orders",
+                "operationId": "listSubscriptionOrders",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SubscriptionOrderList"
+                        }
+                    },
+                    "401": {
+                        "description": "Sign-in required",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/subscription/orders/{orderID}": {
+            "delete": {
+                "security": [
+                    {
+                        "SessionToken": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Subscriptions"
+                ],
+                "summary": "Hide a canceled subscription order",
+                "operationId": "deleteSubscriptionOrder",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order ID",
+                        "name": "orderID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Order deleted",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Order cannot be deleted",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Sign-in required",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "Order not found",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/subscription/orders/{orderID}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "SessionToken": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Subscriptions"
+                ],
+                "summary": "Cancel a pending subscription order",
+                "operationId": "cancelSubscriptionOrder",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order ID",
+                        "name": "orderID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SubscriptionOrder"
+                        }
+                    },
+                    "400": {
+                        "description": "Order cannot be canceled",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Sign-in required",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "Order not found",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/subscription/orders/{orderID}/sync": {
+            "post": {
+                "security": [
+                    {
+                        "SessionToken": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Subscriptions"
+                ],
+                "summary": "Sync a subscription order status",
+                "operationId": "syncSubscriptionOrder",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order ID",
+                        "name": "orderID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SubscriptionOrder"
+                        }
+                    },
+                    "401": {
+                        "description": "Sign-in required",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "Order not found",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "Creem checkout unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/subscription/plans/{code}": {
             "get": {
                 "produces": [
@@ -2220,8 +2431,99 @@
                 "url"
             ],
             "properties": {
+                "orderId": {
+                    "type": "string"
+                },
                 "url": {
                     "type": "string"
+                }
+            }
+        },
+        "SubscriptionOrder": {
+            "type": "object",
+            "required": [
+                "amountCents",
+                "createdAt",
+                "currency",
+                "id",
+                "period",
+                "planCode",
+                "status",
+                "units"
+            ],
+            "properties": {
+                "amountCents": {
+                    "description": "AmountCents is the display total amount in minor currency units.",
+                    "type": "integer"
+                },
+                "canceledAt": {
+                    "description": "CanceledAt is the RFC3339 timestamp when the user canceled the pending order.",
+                    "type": "string"
+                },
+                "checkoutUrl": {
+                    "description": "CheckoutURL is returned while the order is still pending so the user can resume payment.",
+                    "type": "string"
+                },
+                "createdAt": {
+                    "description": "CreatedAt is the RFC3339 timestamp when the checkout was created.",
+                    "type": "string"
+                },
+                "currency": {
+                    "description": "Currency is the ISO 4217 display currency code.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the order request identifier.",
+                    "type": "string"
+                },
+                "paidAt": {
+                    "description": "PaidAt is the RFC3339 timestamp when payment was confirmed.",
+                    "type": "string"
+                },
+                "period": {
+                    "description": "Period is the billing period of one unit.",
+                    "type": "string",
+                    "enum": [
+                        "month",
+                        "year"
+                    ]
+                },
+                "planCode": {
+                    "description": "PlanCode identifies the subscription plan.",
+                    "type": "string"
+                },
+                "refundedAt": {
+                    "description": "RefundedAt is the RFC3339 timestamp when a full refund was recorded.",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status is the current lifecycle state of the order.",
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "paid",
+                        "canceled",
+                        "expired",
+                        "refunded"
+                    ]
+                },
+                "units": {
+                    "description": "Units is the number of billing periods purchased.",
+                    "type": "integer"
+                }
+            }
+        },
+        "SubscriptionOrderList": {
+            "type": "object",
+            "required": [
+                "orders"
+            ],
+            "properties": {
+                "orders": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SubscriptionOrder"
+                    }
                 }
             }
         },

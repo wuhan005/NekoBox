@@ -23,28 +23,38 @@ type WebhookEvent struct {
 }
 
 type CompletedCheckout struct {
-	Status   string         `json:"status"`
-	Units    *int           `json:"units"`
-	Order    Order          `json:"order"`
-	Product  Product        `json:"product"`
-	Metadata map[string]any `json:"metadata"`
+	ID        string         `json:"id"`
+	Status    string         `json:"status"`
+	RequestID string         `json:"request_id"`
+	Units     *int           `json:"units"`
+	Order     Order          `json:"order"`
+	Product   Product        `json:"product"`
+	Metadata  map[string]any `json:"metadata"`
 }
 
 // EffectiveUnits returns the purchased unit count (defaulting to 1 if omitted), or 0 if invalid.
 func (c CompletedCheckout) EffectiveUnits() int {
-	if c.Units == nil {
+	return effectiveUnits(c.Units)
+}
+
+func effectiveUnits(units *int) int {
+	if units == nil {
 		return 1
 	}
-	if *c.Units <= 0 {
+
+	if *units <= 0 {
 		return 0
 	}
-	return *c.Units
+
+	return *units
 }
 
 type Order struct {
 	ID        string    `json:"id"`
 	ProductID string    `json:"product"`
 	Status    string    `json:"status"`
+	Amount    int64     `json:"amount"`
+	Currency  string    `json:"currency"`
 	CreatedAt time.Time `json:"created_at"`
 }
 

@@ -18,7 +18,7 @@ import (
 
 var AllTables = []interface{}{
 	&User{}, &Question{}, &CensorLog{}, &UploadImage{}, &UploadImageQuestion{}, &SystemSetting{},
-	&Subscription{}, &UserSubscription{}, &SubscriptionRefund{}, &SubscriptionFeature{},
+	&Subscription{}, &SubscriptionOrder{}, &UserSubscription{}, &SubscriptionRefund{}, &SubscriptionFeature{},
 }
 
 func Init(typ, dsn string) (*gorm.DB, error) {
@@ -50,6 +50,7 @@ func Init(typ, dsn string) (*gorm.DB, error) {
 	UploadImages = NewUploadImagesStore(db)
 	SystemSettings = NewSystemSettingsStore(db)
 	Subscriptions = NewSubscriptionsStore(db)
+	SubscriptionOrders = NewSubscriptionOrdersStore(db)
 	UserSubscriptions = NewUserSubscriptionsStore(db)
 	SubscriptionRefunds = NewSubscriptionRefundsStore(db)
 	SubscriptionFeatures = NewSubscriptionFeaturesStore(db)
