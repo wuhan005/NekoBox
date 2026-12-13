@@ -37,7 +37,7 @@ func TestClientGetProduct(t *testing.T) {
 
 func TestClientCreateCheckout(t *testing.T) {
 	want := CreateCheckoutOptions{
-		ProductID: "prod_pass", SuccessURL: "https://box.example/pass?checkout=returned",
+		ProductID: "prod_pass", Units: 3, SuccessURL: "https://box.example/pass?checkout=returned",
 		Metadata: map[string]string{"nekobox_reference": "signed-reference"},
 	}
 	client := NewClient("creem_test_example", roundTripFunc(func(r *http.Request) (*http.Response, error) {

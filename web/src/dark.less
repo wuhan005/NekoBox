@@ -232,6 +232,27 @@ html[data-theme="dark"] {
     }
   }
 
+  .pass-stepper {
+    border-color: @dark-border-strong;
+  }
+
+  .pass-stepper-btn {
+    color: @dark-emphasis-color;
+
+    &:hover:not(:disabled) {
+      background-color: rgba(255, 255, 255, 0.06);
+    }
+
+    &:disabled {
+      color: @dark-border-strong;
+    }
+  }
+
+  .pass-stepper-value {
+    border-color: @dark-border-strong;
+    color: @dark-emphasis-color;
+  }
+
   // ===== 表单 ===== //
   .uk-input,
   .uk-select,

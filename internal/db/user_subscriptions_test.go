@@ -21,9 +21,12 @@ func TestSubscriptionPeriods(t *testing.T) {
 	require.Len(t, plans, 2)
 	monthly, yearly := plans[0], plans[1]
 	require.Equal(t, SubscriptionPeriodMonth, monthly.Period)
+	require.Equal(t, 12, monthly.Period.MaxUnits())
 	require.Equal(t, int64(990), monthly.PriceCents)
 	require.Equal(t, SubscriptionPeriodYear, yearly.Period)
+	require.Equal(t, 1, yearly.Period.MaxUnits())
 	require.Equal(t, int64(9900), yearly.PriceCents)
+	require.Equal(t, 0, SubscriptionPeriod("week").MaxUnits())
 	for _, plan := range plans {
 		require.Empty(t, plan.CreemProductID)
 		require.False(t, plan.CanPurchase())
@@ -39,22 +42,25 @@ func TestSubscriptionPeriods(t *testing.T) {
 	require.NoError(t, database.Create(&user).Error)
 
 	paid := time.Date(2026, time.January, 31, 0, 30, 0, 0, passCalendar)
-	monthEnd := time.Date(2026, time.February, 28, 0, 30, 0, 0, passCalendar)
-	yearEnd := time.Date(2027, time.February, 28, 0, 30, 0, 0, passCalendar)
-	require.NoError(t, userSubscriptions.Grant(ctx, user.ID, monthly, "ord_month", paid))
-	require.NoError(t, userSubscriptions.Grant(ctx, user.ID, monthly, "ord_month", paid))
-	require.NoError(t, userSubscriptions.Grant(ctx, user.ID, yearly, "ord_year", paid.Add(time.Hour)))
-	require.Error(t, userSubscriptions.Grant(ctx, user.ID, Subscription{Code: NekoPassCode, Period: "week"}, "ord_week", paid))
+	threeMonthsEnd := time.Date(2026, time.April, 30, 0, 30, 0, 0, passCalendar)
+	twoYearsEnd := time.Date(2028, time.April, 30, 0, 30, 0, 0, passCalendar)
+	require.NoError(t, userSubscriptions.Grant(ctx, user.ID, monthly, 3, "ord_month", paid))
+	require.NoError(t, userSubscriptions.Grant(ctx, user.ID, monthly, 3, "ord_month", paid))
+	require.NoError(t, userSubscriptions.Grant(ctx, user.ID, yearly, 2, "ord_year", paid.Add(time.Hour)))
+	require.Error(t, userSubscriptions.Grant(ctx, user.ID, Subscription{Code: NekoPassCode, Period: "week"}, 1, "ord_week", paid))
+	require.Error(t, userSubscriptions.Grant(ctx, user.ID, monthly, 0, "ord_zero", paid))
+	require.Error(t, userSubscriptions.Grant(ctx, user.ID, monthly, -1, "ord_neg", paid))
+	require.Error(t, userSubscriptions.Grant(ctx, user.ID, monthly, MaxSubscriptionGrantUnits+1, "ord_huge", paid))
 
 	var periods []UserSubscription
 	require.NoError(t, database.Order("starts_at").Find(&periods).Error)
 	require.Len(t, periods, 2)
 	require.Equal(t, monthly.ID, periods[0].SubscriptionID)
 	require.WithinDuration(t, paid, periods[0].StartsAt, 0)
-	require.WithinDuration(t, monthEnd, periods[0].EndsAt, 0)
+	require.WithinDuration(t, threeMonthsEnd, periods[0].EndsAt, 0)
 	require.Equal(t, yearly.ID, periods[1].SubscriptionID)
-	require.WithinDuration(t, monthEnd, periods[1].StartsAt, 0)
-	require.WithinDuration(t, yearEnd, periods[1].EndsAt, 0)
+	require.WithinDuration(t, threeMonthsEnd, periods[1].StartsAt, 0)
+	require.WithinDuration(t, twoYearsEnd, periods[1].EndsAt, 0)
 
 	passFeatures := map[string]any{
 		AvatarBadgeFeature: datatypes.JSON("true"),
@@ -67,9 +73,9 @@ func TestSubscriptionPeriods(t *testing.T) {
 	}{
 		{paid.Add(-time.Second), emptyFeatures},
 		{paid, passFeatures},
-		{monthEnd, passFeatures},
-		{yearEnd.Add(-time.Second), passFeatures},
-		{yearEnd, emptyFeatures},
+		{threeMonthsEnd, passFeatures},
+		{twoYearsEnd.Add(-time.Second), passFeatures},
+		{twoYearsEnd, emptyFeatures},
 	} {
 		features, err := subscriptionFeatures.ListForUser(ctx, user.ID, tt.at)
 		require.NoError(t, err)
@@ -98,7 +104,7 @@ func TestSubscriptionPeriods(t *testing.T) {
 	features, err = subscriptionFeatures.ListForUser(ctx, user.ID, paid)
 	require.NoError(t, err)
 	require.Empty(t, features)
-	features, err = subscriptionFeatures.ListForUser(ctx, user.ID, monthEnd)
+	features, err = subscriptionFeatures.ListForUser(ctx, user.ID, threeMonthsEnd)
 	require.NoError(t, err)
 	require.Equal(t, passFeatures, features)
 }

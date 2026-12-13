@@ -5,11 +5,11 @@ import {holdNextRequest, mockFrontend, mockFrontendRoutes, profile, respond} fro
 const mockPassPlan = (page: Page, prices: Record<string, unknown>[]) =>
     page.route('**/api/subscription/plans/neko_pass', route => respond(route, {code: 'neko_pass', prices}));
 
-test('Neko Pass shows the prices but no checkout before Creem is ready', async ({page, baseURL}) => {
+test('Neko Pass shows the prices, duration stepper, and yearly value hint before Creem is ready', async ({page, baseURL}) => {
     await mockFrontend({page, baseURL});
     await mockPassPlan(page, [
-        {period: 'month', enabled: false, priceCents: 990, currency: 'CNY'},
-        {period: 'year', enabled: false, priceCents: 9900, currency: 'CNY'},
+        {period: 'month', enabled: false, priceCents: 990, currency: 'CNY', maxUnits: 12},
+        {period: 'year', enabled: false, priceCents: 9900, currency: 'CNY', maxUnits: 1},
     ]);
 
     await page.goto('/pass');
@@ -23,9 +23,37 @@ test('Neko Pass shows the prices but no checkout before Creem is ready', async (
     await expect(page.getByText('提问箱留言、回复都能多图齐发', {exact: true})).toBeVisible();
     await expect(page.getByText('¥9.9', {exact: true})).toBeVisible();
     await expect(page.getByText('/ 月', {exact: true})).toBeVisible();
-    await page.getByRole('button', {name: '年付'}).click();
+
+    const decrease = page.getByRole('button', {name: '减少购买时长'});
+    const increase = page.getByRole('button', {name: '增加购买时长'});
+    await expect(decrease).toBeDisabled();
+    await increase.click();
+    await increase.click();
+    await expect(decrease).toBeEnabled();
+    await expect(page.getByText('¥29.7', {exact: true})).toBeVisible();
+    await expect(page.getByText('/ 3 个月', {exact: true})).toBeVisible();
+    // Clicking the already active period keeps the chosen duration.
+    await page.getByRole('button', {name: '月付'}).click();
+    await expect(page.getByText('¥29.7', {exact: true})).toBeVisible();
+
+    // Stepping up to 10 months surfaces the yearly better-value hint; stepping to 12 disables +.
+    for (let i = 0; i < 7; i++) await increase.click();
+    await expect(page.getByText('¥99', {exact: true})).toBeVisible();
+    await expect(page.getByText('/ 10 个月', {exact: true})).toBeVisible();
+    await expect(page.getByText('年付 1 年仅需 ¥99，更划算', {exact: true})).toBeVisible();
+    await increase.click();
+    await increase.click();
+    await expect(page.getByText('/ 12 个月', {exact: true})).toBeVisible();
+    await expect(increase).toBeDisabled();
+    await decrease.click();
+    await expect(page.getByText('/ 11 个月', {exact: true})).toBeVisible();
+
+    await page.getByRole('button', {name: '改选年付'}).click();
     await expect(page.getByText('¥99', {exact: true})).toBeVisible();
     await expect(page.getByText('/ 年', {exact: true})).toBeVisible();
+    await expect(decrease).toHaveCount(0);
+    await expect(increase).toHaveCount(0);
+
     await expect(page.getByText('即将上线，敬请期待', {exact: false})).toBeVisible();
     await expect(page.getByRole('button', {name: '即将上线'})).toBeDisabled();
     await expect(page.getByRole('button', {name: '开通 NekoPass'})).toHaveCount(0);
@@ -79,12 +107,14 @@ test('Neko Pass restores checkout after a failed request', async ({page, baseURL
     const yearly = page.getByRole('button', {name: '年付'});
     await expect(yearly).toBeDisabled();
     await expect(page.getByRole('button', {name: '月付'})).toBeDisabled();
+    await expect(page.getByRole('button', {name: '增加购买时长'})).toBeDisabled();
     const message = '暂时无法打开付款页面，请稍后再试';
     await (await first.request).fulfill({status: 502, json: {error: 502, msg: message}});
     await expect(page.getByText(message, {exact: true})).toBeVisible();
     await expect(page).toHaveURL('/pass');
     await expect(checkout).toBeEnabled();
     await yearly.click();
+    await expect(page.getByRole('button', {name: '增加购买时长'})).toHaveCount(0);
 
     const retry = await holdNextRequest(page, checkoutAPI);
     const checkoutURL = 'https://checkout.creem.io/nekobox-retry';
@@ -93,7 +123,7 @@ test('Neko Pass restores checkout after a failed request', async ({page, baseURL
     const payment = page.waitForResponse(checkoutURL);
     await checkout.click();
     const request = await retry.request;
-    expect(request.request().postDataJSON()).toEqual({code: 'neko_pass', period: 'year'});
+    expect(request.request().postDataJSON()).toEqual({code: 'neko_pass', period: 'year', units: 1});
     await respond(request, {url: checkoutURL});
     expect((await payment).status()).toBe(204);
 });
@@ -150,7 +180,7 @@ test('Neko Pass opens Creem checkout and shows the badge on an eligible profile'
     await page.route('**/api/subscription/checkout', route => {
         expect(route.request().method()).toBe('POST');
         expect(route.request().headers().authorization).toBe('Token test-session');
-        expect(route.request().postDataJSON()).toEqual({code: 'neko_pass', period: 'month'});
+        expect(route.request().postDataJSON()).toEqual({code: 'neko_pass', period: 'month', units: 3});
         return respond(route, {url: checkoutURL});
     });
 
@@ -159,6 +189,13 @@ test('Neko Pass opens Creem checkout and shows the badge on an eligible profile'
     await expect(page.getByRole('button', {name: '即将上线'})).toBeDisabled();
     await page.getByRole('button', {name: '月付'}).click();
     await expect(page.getByText('US$12.5', {exact: true})).toBeVisible();
+    await page.getByRole('button', {name: '增加购买时长'}).click();
+    await page.getByRole('button', {name: '增加购买时长'}).click();
+    await expect(page.getByText('US$37.5', {exact: true})).toBeVisible();
+    // Yearly is disabled while monthly is enabled, so the yearly tip stays hidden even above $99.
+    for (let i = 0; i < 6; i++) await page.getByRole('button', {name: '增加购买时长'}).click();
+    await expect(page.getByRole('button', {name: '改选年付'})).toHaveCount(0);
+    for (let i = 0; i < 6; i++) await page.getByRole('button', {name: '减少购买时长'}).click();
     await page.getByRole('button', {name: '开通 NekoPass'}).click();
     await expect(page).toHaveURL(checkoutURL);
 

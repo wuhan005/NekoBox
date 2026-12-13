@@ -48,6 +48,7 @@ type Product struct {
 
 type CreateCheckoutOptions struct {
 	ProductID  string            `json:"product_id"`
+	Units      int               `json:"units,omitempty"`
 	SuccessURL string            `json:"success_url"`
 	Metadata   map[string]string `json:"metadata,omitempty"`
 }

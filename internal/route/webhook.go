@@ -72,11 +72,15 @@ func handleCreemCheckout(ctx context.Context, event creem.WebhookEvent) error {
 	if checkout.Order.ID == "" || checkout.Order.CreatedAt.IsZero() {
 		return ctx.Error(http.StatusBadRequest, "webhook::incomplete_order")
 	}
+	units := checkout.EffectiveUnits()
+	if units <= 0 || units > db.MaxSubscriptionGrantUnits {
+		return ctx.Error(http.StatusBadRequest, "webhook::incomplete_order")
+	}
 
 	requestContext := ctx.Request().Context()
 	plan, err := db.Subscriptions.ByCreemProductID(requestContext, productID)
 	if err == nil {
-		err = db.UserSubscriptions.Grant(requestContext, uint(userID), plan, checkout.Order.ID, checkout.Order.CreatedAt)
+		err = db.UserSubscriptions.Grant(requestContext, uint(userID), plan, units, checkout.Order.ID, checkout.Order.CreatedAt)
 	}
 	if err != nil {
 		logrus.WithContext(requestContext).WithError(err).Error("Failed to grant subscription period")

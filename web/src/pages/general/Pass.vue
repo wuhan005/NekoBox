@@ -17,15 +17,43 @@
             <button v-for="price in prices" :key="price.period" type="button" class="uk-button uk-button-small"
                     :class="price.period === passPrice?.period ? 'uk-button-primary' : 'uk-button-default'"
                     :aria-pressed="price.period === passPrice?.period" :disabled="checkoutLoading"
-                    @click="selectedPeriod = price.period">
+                    @click="selectPeriod(price.period)">
               {{ periodLabels[price.period].tab }}
             </button>
           </div>
         </div>
 
         <div v-if="passPrice" class="uk-margin-small-top">
-          <span class="uk-heading-small uk-text-bold">{{ formatPrice(passPrice.priceCents, passPrice.currency) }}</span>
-          <span class="uk-text-meta uk-margin-small-left">/ {{ periodLabels[passPrice.period].unit }}</span>
+          <div class="pass-price uk-flex uk-flex-wrap">
+            <span class="uk-heading-small uk-text-bold uk-margin-remove pass-price-amount">
+              {{ formatPrice(passPrice.priceCents * selectedUnits, passPrice.currency) }}
+            </span>
+            <span class="uk-text-meta">/ {{ priceUnitLabel }}</span>
+          </div>
+
+          <div v-if="passPrice.period === 'month' && maxUnits > 1" class="pass-duration uk-flex uk-flex-middle uk-flex-between">
+            <span class="uk-text-meta">{{ t('pass.durationLabel') }}</span>
+            <div class="pass-stepper" role="group" :aria-label="t('pass.durationLabel')">
+              <button type="button" class="pass-stepper-btn" :aria-label="t('pass.decreaseDuration')"
+                      :disabled="checkoutLoading || selectedUnits <= 1" @click="changeUnits(-1)">
+                <span aria-hidden="true">−</span>
+              </button>
+              <span class="pass-stepper-value" aria-live="polite">{{ durationText }}</span>
+              <button type="button" class="pass-stepper-btn" :aria-label="t('pass.increaseDuration')"
+                      :disabled="checkoutLoading || selectedUnits >= maxUnits" @click="changeUnits(1)">
+                <span aria-hidden="true">+</span>
+              </button>
+            </div>
+          </div>
+
+          <p v-if="showYearlyTip && yearlyPrice"
+             class="pass-yearly-tip uk-text-meta uk-margin-small-top uk-margin-remove-bottom">
+            <span>{{ t('pass.yearlyBetterValue', {price: formatPrice(yearlyPrice.priceCents, yearlyPrice.currency)}) }}</span>
+            <button type="button" class="pass-yearly-switch uk-link"
+                    :disabled="checkoutLoading" @click="selectPeriod('year')">
+              {{ t('pass.switchToYearly') }}
+            </button>
+          </p>
         </div>
         <p v-if="passUnavailable" class="uk-text-meta uk-margin-small-top">
           {{ t('pass.unavailableNotice') }}
@@ -90,6 +118,7 @@ import {useAuthStore} from '@/store'
 type Period = SubscriptionPrice['period']
 
 const PASS_CODE = 'neko_pass'
+const DEFAULT_MAX_UNITS: Record<Period, number> = {month: 12, year: 1}
 
 const {locale, t} = useI18n()
 const authStore = useAuthStore()
@@ -100,8 +129,14 @@ const checkoutLoading = ref(false)
 const checkout = new AbortController()
 onBeforeUnmount(() => checkout.abort())
 const selectedPeriod = ref<Period>()
+const selectedUnits = ref(1)
 const prices = computed(() => pass.value?.prices ?? [])
 const passPrice = computed(() => prices.value.find(price => price.period === selectedPeriod.value) ?? prices.value[0])
+const yearlyPrice = computed(() => prices.value.find(price => price.period === 'year'))
+const maxUnits = computed(() => {
+  if (!passPrice.value) return 1
+  return passPrice.value.maxUnits > 0 ? passPrice.value.maxUnits : DEFAULT_MAX_UNITS[passPrice.value.period]
+})
 // True once the plan is loaded but the selected period cannot be purchased yet (Creem not ready or plan not purchasable).
 const passUnavailable = computed(() => !!pass.value && !passPrice.value?.enabled)
 
@@ -109,6 +144,33 @@ const periodLabels = computed<Record<Period, {tab: string, unit: string}>>(() =>
   month: {tab: t('pass.monthTab'), unit: t('pass.monthUnit')},
   year: {tab: t('pass.yearTab'), unit: t('pass.yearUnit')},
 }))
+
+const durationText = computed(() => {
+  if (!passPrice.value) return ''
+  return t('pass.monthDuration', {count: selectedUnits.value}, selectedUnits.value)
+})
+
+const priceUnitLabel = computed(() => {
+  if (!passPrice.value) return ''
+  return selectedUnits.value > 1 ? durationText.value : periodLabels.value[passPrice.value.period].unit
+})
+
+const showYearlyTip = computed(() => {
+  if (!passPrice.value || passPrice.value.period !== 'month' || !yearlyPrice.value) return false
+  if (yearlyPrice.value.currency !== passPrice.value.currency) return false
+  if (passPrice.value.enabled && !yearlyPrice.value.enabled) return false
+  return passPrice.value.priceCents * selectedUnits.value >= yearlyPrice.value.priceCents
+})
+
+function selectPeriod(period: Period) {
+  if (passPrice.value?.period === period) return
+  selectedPeriod.value = period
+  selectedUnits.value = 1
+}
+
+function changeUnits(delta: number) {
+  selectedUnits.value = Math.min(maxUnits.value, Math.max(1, selectedUnits.value + delta))
+}
 
 const benefits = computed(() => [
   t('pass.benefits.badge'),
@@ -131,14 +193,15 @@ onMounted(() => {
 async function openCheckout() {
   if (checkoutLoading.value || !passPrice.value?.enabled || !authStore.isSignedIn) return
   const {period} = passPrice.value
+  const units = selectedUnits.value
   const sessionID = authStore.sessionID
   checkoutLoading.value = true
   try {
     const {data} = await api.subscription.createSubscriptionCheckout(
-      {code: PASS_CODE, period}, {timeout: 25000, signal: checkout.signal},
+      {code: PASS_CODE, period, units}, {timeout: 25000, signal: checkout.signal},
     )
     if (checkout.signal.aborted || route.name !== 'pass' || authStore.sessionID !== sessionID ||
-        !authStore.isSignedIn || passPrice.value?.period !== period) {
+        !authStore.isSignedIn || passPrice.value?.period !== period || selectedUnits.value !== units) {
       checkoutLoading.value = false
       return
     }
@@ -176,6 +239,89 @@ async function openCheckout() {
 
 .pass-period .uk-button {
   padding: 0 10px;
+}
+
+.pass-price {
+  align-items: baseline;
+  column-gap: 10px;
+  row-gap: 4px;
+}
+
+.pass-price-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.pass-duration {
+  margin-top: 14px;
+  gap: 12px;
+}
+
+.pass-stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  border: 1px solid #e5e5e5;
+  box-sizing: border-box;
+}
+
+.pass-stepper-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #333;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pass-stepper-btn:hover:not(:disabled) {
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+.pass-stepper-btn:disabled {
+  color: #b8b8b8;
+  cursor: not-allowed;
+}
+
+.pass-stepper-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  height: 100%;
+  padding: 0 10px;
+  border-left: 1px solid #e5e5e5;
+  border-right: 1px solid #e5e5e5;
+  color: #333;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pass-yearly-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+
+.pass-yearly-switch {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pass-yearly-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 @media (min-width: 640px) {

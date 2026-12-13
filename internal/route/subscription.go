@@ -57,6 +57,7 @@ func (*SubscriptionHandler) Plan(ctx context.Context) error {
 			Enabled:    conf.Creem.Ready() && plan.CanPurchase(),
 			Currency:   plan.Currency,
 			PriceCents: plan.PriceCents,
+			MaxUnits:   plan.Period.MaxUnits(),
 		})
 	}
 	return ctx.Success(resp)
@@ -82,6 +83,13 @@ func (h *SubscriptionHandler) Checkout(ctx context.Context, f form.CheckoutSubsc
 	period := db.SubscriptionPeriod(f.Period)
 	if period.Months() == 0 {
 		return ctx.Error(http.StatusBadRequest, "subscription::unknown_period")
+	}
+	units := 1
+	if f.Units != nil {
+		units = *f.Units
+	}
+	if units < 1 || units > period.MaxUnits() {
+		return ctx.Error(http.StatusBadRequest, "subscription::invalid_units")
 	}
 	if !conf.Creem.Ready() {
 		return ctx.Error(http.StatusServiceUnavailable, "subscription::plan_unavailable")
@@ -118,6 +126,7 @@ func (h *SubscriptionHandler) Checkout(ctx context.Context, f form.CheckoutSubsc
 	userID := strconv.FormatUint(uint64(ctx.User.ID), 10)
 	checkout, err := h.creem.CreateCheckout(requestContext, creem.CreateCheckoutOptions{
 		ProductID:  product.ID,
+		Units:      units,
 		SuccessURL: conf.App.ExternalURL + "/pass?checkout=returned",
 		Metadata:   map[string]string{"nekobox_reference": creemUserReference(userID, product.ID)},
 	})

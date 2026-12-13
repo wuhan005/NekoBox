@@ -33,6 +33,18 @@ func (p SubscriptionPeriod) Months() int {
 	}
 }
 
+// MaxUnits returns the maximum quantity that can be purchased in one checkout for the period, or 0 if unknown.
+func (p SubscriptionPeriod) MaxUnits() int {
+	switch p {
+	case SubscriptionPeriodMonth:
+		return 12
+	case SubscriptionPeriodYear:
+		return 1
+	default:
+		return 0
+	}
+}
+
 var Subscriptions SubscriptionsStore
 
 var ErrSubscriptionNotExist = errors.New("subscription does not exist")

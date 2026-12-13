@@ -20,4 +20,6 @@ type SubscriptionPrice struct {
 	Currency string `json:"currency"`
 	// PriceCents is the price in the smallest unit of the currency.
 	PriceCents int64 `json:"priceCents"`
+	// MaxUnits is the maximum quantity that can be purchased in one checkout.
+	MaxUnits int `json:"maxUnits"`
 } // @name SubscriptionPrice

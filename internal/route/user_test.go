@@ -110,7 +110,7 @@ func TestQuestionImages(t *testing.T) {
 	plan, err := plans.ByCodeAndPeriod(ctx, db.NekoPassCode, db.SubscriptionPeriodMonth)
 	require.NoError(t, err)
 	passes := db.NewUserSubscriptionsStore(database)
-	require.NoError(t, passes.Grant(ctx, askerID, plan, "asker-pass", time.Now().Add(-time.Hour)))
+	require.NoError(t, passes.Grant(ctx, askerID, plan, 1, "asker-pass", time.Now().Add(-time.Hour)))
 
 	const box = "/api/users/owner"
 	const askPath = box + "/questions"
@@ -172,7 +172,7 @@ func TestQuestionImages(t *testing.T) {
 	require.True(t, strings.HasSuffix(asked[0], ".png"))
 	require.True(t, strings.HasSuffix(asked[1], ".jpg"))
 	send(owner, answerPath, "no pass", 400, "a.png", "b.png")
-	require.NoError(t, passes.Grant(ctx, ownerID, plan, "owner-pass", time.Now().Add(-time.Hour)))
+	require.NoError(t, passes.Grant(ctx, ownerID, plan, 1, "owner-pass", time.Now().Add(-time.Hour)))
 	require.Equal(t, 9, imageLimit(owner))
 	send(owner, answerPath, "first answer", 200, "a.png", "b.png")
 	answered := detail().AnswerImageURLs

@@ -53,6 +53,8 @@ export interface CaptchaConfig {
 export interface CheckoutSubscription {
   code: string;
   period: "month" | "year";
+  /** @min 1 */
+  units?: number;
 }
 
 export interface ForgotPassword {
@@ -227,6 +229,8 @@ export interface SubscriptionPrice {
   currency: string;
   /** Enabled reports whether the period can be checked out. */
   enabled: boolean;
+  /** MaxUnits is the maximum quantity that can be purchased in one checkout. */
+  maxUnits: number;
   /** Period is the length of time granted by one purchase. */
   period: "month" | "year";
   /** PriceCents is the price in the smallest unit of the currency. */

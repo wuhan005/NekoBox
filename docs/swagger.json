@@ -1729,6 +1729,10 @@
                         "month",
                         "year"
                     ]
+                },
+                "units": {
+                    "type": "integer",
+                    "minimum": 1
                 }
             }
         },
@@ -2246,6 +2250,7 @@
             "required": [
                 "currency",
                 "enabled",
+                "maxUnits",
                 "period",
                 "priceCents"
             ],
@@ -2257,6 +2262,10 @@
                 "enabled": {
                     "description": "Enabled reports whether the period can be checked out.",
                     "type": "boolean"
+                },
+                "maxUnits": {
+                    "description": "MaxUnits is the maximum quantity that can be purchased in one checkout.",
+                    "type": "integer"
                 },
                 "period": {
                     "description": "Period is the length of time granted by one purchase.",

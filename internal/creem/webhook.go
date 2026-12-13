@@ -24,9 +24,21 @@ type WebhookEvent struct {
 
 type CompletedCheckout struct {
 	Status   string         `json:"status"`
+	Units    *int           `json:"units"`
 	Order    Order          `json:"order"`
 	Product  Product        `json:"product"`
 	Metadata map[string]any `json:"metadata"`
+}
+
+// EffectiveUnits returns the purchased unit count (defaulting to 1 if omitted), or 0 if invalid.
+func (c CompletedCheckout) EffectiveUnits() int {
+	if c.Units == nil {
+		return 1
+	}
+	if *c.Units <= 0 {
+		return 0
+	}
+	return *c.Units
 }
 
 type Order struct {

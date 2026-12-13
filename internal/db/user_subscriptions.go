@@ -9,11 +9,13 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+const MaxSubscriptionGrantUnits = 1000
+
 var UserSubscriptions UserSubscriptionsStore
 
 type UserSubscriptionsStore interface {
-	// Grant adds one billing period after the latest period that has not been refunded for any plan sharing its code.
-	Grant(ctx context.Context, userID uint, plan Subscription, orderID string, paidAt time.Time) error
+	// Grant adds units billing periods after the latest period that has not been refunded for any plan sharing its code.
+	Grant(ctx context.Context, userID uint, plan Subscription, units int, orderID string, paidAt time.Time) error
 }
 
 func NewUserSubscriptionsStore(db *gorm.DB) UserSubscriptionsStore {
@@ -36,11 +38,15 @@ type UserSubscription struct {
 	CreemOrderID   string    `gorm:"size:128;not null;uniqueIndex"`
 }
 
-func (db *userSubscriptions) Grant(ctx context.Context, userID uint, plan Subscription, orderID string, paidAt time.Time) error {
-	months := plan.Period.Months()
-	if months <= 0 {
+func (db *userSubscriptions) Grant(ctx context.Context, userID uint, plan Subscription, units int, orderID string, paidAt time.Time) error {
+	periodMonths := plan.Period.Months()
+	if periodMonths <= 0 {
 		return errors.Errorf("unknown subscription period %q", plan.Period)
 	}
+	if units <= 0 || units > MaxSubscriptionGrantUnits {
+		return errors.Errorf("invalid subscription units %d", units)
+	}
+	months := periodMonths * units
 
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Serialize purchases for the same user before reading the latest period.

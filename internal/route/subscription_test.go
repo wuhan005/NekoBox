@@ -83,6 +83,7 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	require.NoError(t, database.Create(&user).Error)
 	references := map[string]string{}
 	expectedProduct, billingType := productID, "onetime"
+	expectedUnits := 1
 	creemPriceCents, creemCurrency := int64(priceCents), "USD"
 	var unavailableMethod string
 	creemTransport = creemTestTransport(func(r *http.Request) (*http.Response, error) {
@@ -99,11 +100,13 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 		case "POST /v1/checkouts":
 			var input struct {
 				ProductID  string            `json:"product_id"`
+				Units      int               `json:"units"`
 				SuccessURL string            `json:"success_url"`
 				Metadata   map[string]string `json:"metadata"`
 			}
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&input))
 			require.Equal(t, expectedProduct, input.ProductID)
+			require.Equal(t, expectedUnits, input.Units)
 			require.Equal(t, "https://box.example.test/pass?checkout=returned", input.SuccessURL)
 			reference := input.Metadata["nekobox_reference"]
 			require.True(t, strings.HasPrefix(reference, strconv.FormatUint(uint64(user.ID), 10)+"."))
@@ -142,6 +145,16 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	require.NoError(t, json.Unmarshal(signIn.Body.Bytes(), &auth))
 	require.Equal(t, http.StatusBadRequest, send(http.MethodPost, checkoutPath, auth.Data.SessionID, `{}`, "").Code)
 	require.Equal(t, http.StatusBadRequest, send(http.MethodPost, checkoutPath, auth.Data.SessionID, `{"code":"neko_pass","period":"week"}`, "").Code)
+	for _, invalidUnits := range []string{
+		`{"code":"neko_pass","period":"month","units":0}`,
+		`{"code":"neko_pass","period":"month","units":-1}`,
+		`{"code":"neko_pass","period":"month","units":13}`,
+		`{"code":"neko_pass","period":"year","units":2}`,
+	} {
+		w := send(http.MethodPost, checkoutPath, auth.Data.SessionID, invalidUnits, "")
+		require.Equal(t, http.StatusBadRequest, w.Code, invalidUnits)
+		require.JSONEq(t, `{"error":400,"msg":"购买数量无效"}`, w.Body.String())
+	}
 	require.Equal(t, http.StatusServiceUnavailable, send(http.MethodPost, checkoutPath, auth.Data.SessionID, passCheckoutBody, "").Code)
 	require.NoError(t, database.Model(&plan).
 		Updates(map[string]any{"creem_product_id": productID, "enabled": true, "price_cents": 0}).Error)
@@ -156,8 +169,8 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 		return body.Data
 	}
-	monthlyPrice := response.SubscriptionPrice{Period: "month", Enabled: true, Currency: "USD", PriceCents: priceCents}
-	yearlyPrice := response.SubscriptionPrice{Period: "year", Currency: "CNY", PriceCents: 9900}
+	monthlyPrice := response.SubscriptionPrice{Period: "month", Enabled: true, Currency: "USD", PriceCents: priceCents, MaxUnits: 12}
+	yearlyPrice := response.SubscriptionPrice{Period: "year", Currency: "CNY", PriceCents: 9900, MaxUnits: 1}
 	require.Equal(t, response.SubscriptionPlan{Code: db.NekoPassCode, Prices: []response.SubscriptionPrice{monthlyPrice, yearlyPrice}}, getPlan())
 	conf.Creem.WebhookSecret = ""
 	monthlyPrice.Enabled = false
@@ -183,6 +196,10 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	checkout := send(http.MethodPost, checkoutPath, auth.Data.SessionID, passCheckoutBody, "")
 	require.Equal(t, http.StatusOK, checkout.Code, checkout.Body.String())
 	require.JSONEq(t, `{"data":{"url":"https://checkout.creem.io/test"}}`, checkout.Body.String())
+	expectedUnits = 3
+	multiUnitCheckout := send(http.MethodPost, checkoutPath, auth.Data.SessionID, `{"code":"neko_pass","period":"month","units":3}`, "")
+	require.Equal(t, http.StatusOK, multiUnitCheckout.Code, multiUnitCheckout.Body.String())
+	expectedUnits = 1
 	billingType = "recurring"
 	require.Equal(t, http.StatusBadGateway, send(http.MethodPost, checkoutPath, auth.Data.SessionID, passCheckoutBody, "").Code)
 	billingType, expectedProduct = "onetime", otherProductID
@@ -205,12 +222,20 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	}
 	paidAt := time.Now().Add(-time.Hour).Truncate(time.Millisecond).UTC()
 	eventAt := paidAt.Add(30 * time.Minute)
-	event := func(orderID, product, ref string, deliveredAt time.Time) string {
-		return fmt.Sprintf(`{"eventType":"checkout.completed","created_at":%d,"object":{"status":"completed",
+	eventWithUnits := func(orderID, product, ref string, deliveredAt time.Time, units *int) string {
+		unitsJSON := ""
+		if units != nil {
+			unitsJSON = fmt.Sprintf(`"units":%d,`, *units)
+		}
+		return fmt.Sprintf(`{"eventType":"checkout.completed","created_at":%d,"object":{"status":"completed",%s
 			"order":{"id":%q,"product":%q,"status":"paid","created_at":%q},
 			"product":{"id":%q,"billing_type":"onetime"},
-			"metadata":{"nekobox_reference":%q}}}`, deliveredAt.UnixMilli(), orderID, product, paidAt.Format(time.RFC3339Nano), product, ref)
+			"metadata":{"nekobox_reference":%q}}}`, deliveredAt.UnixMilli(), unitsJSON, orderID, product, paidAt.Format(time.RFC3339Nano), product, ref)
 	}
+	event := func(orderID, product, ref string, deliveredAt time.Time) string {
+		return eventWithUnits(orderID, product, ref, deliveredAt, nil)
+	}
+	intPtr := func(v int) *int { return &v }
 	sign := func(body string) string {
 		mac := hmac.New(sha256.New, []byte(conf.Creem.WebhookSecret))
 		_, _ = mac.Write([]byte(body))
@@ -233,6 +258,9 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 		{"malformed refund", `{"eventType":"refund.created","object":[]}`, http.StatusBadRequest},
 		{"unpaid order", strings.Replace(valid, `"status":"paid"`, `"status":"pending"`, 1), http.StatusOK},
 		{"missing order ID", event("", productID, reference, eventAt), http.StatusBadRequest},
+		{"zero units", eventWithUnits("ord_zero_units", productID, reference, eventAt, intPtr(0)), http.StatusBadRequest},
+		{"negative units", eventWithUnits("ord_neg_units", productID, reference, eventAt, intPtr(-1)), http.StatusBadRequest},
+		{"excessive units", eventWithUnits("ord_huge_units", productID, reference, eventAt, intPtr(db.MaxSubscriptionGrantUnits+1)), http.StatusBadRequest},
 		{"missing refund order ID", `{"eventType":"refund.created","object":{"status":"succeeded","transaction":{"amount_paid":1250,"refunded_amount":1250}}}`, http.StatusBadRequest},
 		{"unmapped product", event("ord_unmapped", "prod_unmapped", creemUserReference(strconv.FormatUint(uint64(user.ID), 10), "prod_unmapped"), eventAt), http.StatusInternalServerError},
 	} {
@@ -297,9 +325,10 @@ func TestSubscriptionCheckoutAndCreemWebhook(t *testing.T) {
 	sendWebhook(event("ord_refunded_first", productID, reference, eventAt))
 	require.Equal(t, map[string]any{extraFeature: "basic"}, profile().Features)
 
-	sendWebhook(event("ord_renewal", productID, reference, eventAt))
+	sendWebhook(eventWithUnits("ord_renewal", productID, reference, eventAt, intPtr(3)))
 	var renewal db.UserSubscription
 	require.NoError(t, database.Where("creem_order_id = ?", "ord_renewal").Take(&renewal).Error)
 	require.WithinDuration(t, paidAt, renewal.StartsAt, 0)
+	require.True(t, renewal.EndsAt.After(paidAt.AddDate(0, 2, 20)))
 	require.Equal(t, true, profile().Features["avatar_badge"])
 }

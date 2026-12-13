@@ -53,6 +53,24 @@ func TestParseCheckoutWebhook(t *testing.T) {
 		Product:  Product{ID: "prod_pass", BillingType: BillingTypeOneTime},
 		Metadata: map[string]any{"nekobox_reference": "42.reference"},
 	}, checkout)
+	require.Equal(t, 1, checkout.EffectiveUnits())
+
+	for _, tt := range []struct {
+		name, body string
+		wantUnits  int
+	}{
+		{"explicit units", `{"eventType":"checkout.completed","object":{"status":"completed","units":3}}`, 3},
+		{"zero units", `{"eventType":"checkout.completed","object":{"status":"completed","units":0}}`, 0},
+		{"negative units", `{"eventType":"checkout.completed","object":{"status":"completed","units":-2}}`, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ev, err := ParseWebhook([]byte(tt.body), webhookSignature(tt.body, "test-secret"), "test-secret")
+			require.NoError(t, err)
+			got, err := ev.CompletedCheckout()
+			require.NoError(t, err)
+			require.Equal(t, tt.wantUnits, got.EffectiveUnits())
+		})
+	}
 }
 
 func TestParseRefundWebhook(t *testing.T) {
