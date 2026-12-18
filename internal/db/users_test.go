@@ -10,7 +10,13 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/opentelemetry-go-extra/otelgorm"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"gorm.io/gorm"
+
+	"github.com/wuhan005/NekoBox/internal/tracing"
 )
 
 func TestUsers(t *testing.T) {
@@ -524,16 +530,19 @@ func testUsersDeactivate(t *testing.T, ctx context.Context, db *users) {
 func TestUsersParallelRegistration(t *testing.T) {
 	for _, tc := range []struct {
 		name, secondEmail, secondDomain string
-		conflict                        error
+		conflicts                       []error
 	}{
-		{"same email", "alice@example.test", "bob", ErrDuplicateEmail},
-		{"same domain", "bob@example.test", "alice", ErrDuplicateDomain},
+		{"same email", "alice@example.test", "bob", []error{ErrDuplicateEmail}},
+		{"same domain", "bob@example.test", "alice", []error{ErrDuplicateDomain}},
+		{"same registration", "alice@example.test", "alice", []error{ErrDuplicateEmail, ErrDuplicateDomain}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			conn, _ := newTestDB(t)
+			recorder := tracetest.NewSpanRecorder()
+			provider := tracing.FilterExpectedErrors(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+			require.NoError(t, conn.Use(otelgorm.NewPlugin(otelgorm.WithTracerProvider(provider), otelgorm.WithoutMetrics())))
 			store := NewUsersStore(conn)
-			// Pause immediately before insertion so both availability checks can finish.
-			// The timeout allows implementations that serialize registration to proceed.
+			// Release both attempts together just before the database checks uniqueness.
 			ready := make(chan struct{}, 2)
 			release := make(chan struct{})
 			require.NoError(t, conn.Callback().Create().Before("gorm:create").Register("test:parallel_registration", func(tx *gorm.DB) {
@@ -571,10 +580,17 @@ func TestUsersParallelRegistration(t *testing.T) {
 				first, second = second, first
 			}
 			require.NoError(t, first)
+			require.Contains(t, tc.conflicts, second)
+			spans := recorder.Ended()
+			require.Len(t, spans, 2)
+			for _, span := range spans {
+				require.Equal(t, "gorm.Create", span.Name())
+				require.Equal(t, codes.Unset, span.Status().Code)
+				require.Empty(t, span.Events())
+			}
 			var count int64
 			require.NoError(t, conn.Model(&User{}).Count(&count).Error)
 			require.EqualValues(t, 1, count, "only one registration should be active")
-			require.ErrorIs(t, second, tc.conflict)
 		})
 	}
 }

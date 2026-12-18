@@ -46,7 +46,7 @@ func TestRequestCancellation(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			recorder := tracetest.NewSpanRecorder()
-			provider := FilterRequestCancellations(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+			provider := FilterExpectedErrors(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
 
 			var logs bytes.Buffer
 			logger := logrus.New()

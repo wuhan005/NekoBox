@@ -50,7 +50,7 @@ func runWeb(ctx *cli.Context) error {
 		)
 
 		if provider := uptrace.TracerProvider(); provider != nil {
-			otel.SetTracerProvider(tracing.FilterRequestCancellations(provider))
+			otel.SetTracerProvider(tracing.FilterExpectedErrors(provider))
 		}
 
 		defer func() {

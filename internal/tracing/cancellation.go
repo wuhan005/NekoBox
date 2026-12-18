@@ -61,51 +61,57 @@ func (h logHook) Fire(entry *logrus.Entry) error {
 	return h.Hook.Fire(entry)
 }
 
-// FilterRequestCancellations keeps spans from dependency instrumentation while omitting cancellation errors.
-func FilterRequestCancellations(provider trace.TracerProvider) trace.TracerProvider {
-	return cancellationTracerProvider{TracerProvider: provider}
+// FilterExpectedErrors preserves dependency spans but omits client cancellations
+// and errors explicitly handled by the operation that started the span.
+func FilterExpectedErrors(provider trace.TracerProvider) trace.TracerProvider {
+	return filteringTracerProvider{TracerProvider: provider}
 }
 
-type cancellationTracerProvider struct{ trace.TracerProvider }
+type filteringTracerProvider struct{ trace.TracerProvider }
 
-func (p cancellationTracerProvider) Tracer(name string, opts ...trace.TracerOption) trace.Tracer {
-	return cancellationTracer{Tracer: p.TracerProvider.Tracer(name, opts...)}
+func (p filteringTracerProvider) Tracer(name string, opts ...trace.TracerOption) trace.Tracer {
+	return filteringTracer{Tracer: p.TracerProvider.Tracer(name, opts...)}
 }
 
-type cancellationTracer struct{ trace.Tracer }
+type filteringTracer struct{ trace.Tracer }
 
-func (t cancellationTracer) Start(ctx context.Context, name string, opts ...trace.SpanStartOption) (context.Context, trace.Span) {
+func (t filteringTracer) Start(ctx context.Context, name string, opts ...trace.SpanStartOption) (context.Context, trace.Span) {
 	request := requestTraceFromContext(ctx)
+	var expected func(error) bool
+	if name == "gorm.Create" {
+		expected, _ = ctx.Value(expectedCreateErrorKey{}).(func(error) bool)
+	}
 	ctx, span := t.Tracer.Start(ctx, name, opts...)
 
-	if request == nil || !span.IsRecording() {
+	if (request == nil && expected == nil) || !span.IsRecording() {
 		return ctx, span
 	}
 
-	filtered := &cancellationSpan{Span: span, request: request}
+	filtered := &filteredSpan{Span: span, request: request, expected: expected}
 	return trace.ContextWithSpan(ctx, filtered), filtered
 }
 
-type cancellationSpan struct {
+type filteredSpan struct {
 	trace.Span
-	request     *requestTrace
-	canceledMsg atomic.Pointer[string]
+	request    *requestTrace
+	expected   func(error) bool
+	ignoredMsg atomic.Pointer[string]
 }
 
-func (s *cancellationSpan) RecordError(err error, opts ...trace.EventOption) {
-	if s.request.isCanceled(err) {
+func (s *filteredSpan) RecordError(err error, opts ...trace.EventOption) {
+	if (s.request != nil && s.request.isCanceled(err)) || (s.expected != nil && s.expected(err)) {
 		message := err.Error()
-		s.canceledMsg.Store(&message)
+		s.ignoredMsg.Store(&message)
 		return
 	}
 
-	s.canceledMsg.Store(nil)
+	s.ignoredMsg.Store(nil)
 	s.Span.RecordError(err, opts...)
 }
 
-func (s *cancellationSpan) SetStatus(code codes.Code, description string) {
+func (s *filteredSpan) SetStatus(code codes.Code, description string) {
 	// GORM and Redis set the status to the same error message after RecordError.
-	if message := s.canceledMsg.Load(); code == codes.Error && message != nil && description == *message {
+	if message := s.ignoredMsg.Swap(nil); code == codes.Error && message != nil && description == *message {
 		return
 	}
 

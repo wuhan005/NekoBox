@@ -17,6 +17,7 @@ import (
 	"github.com/wuhan005/NekoBox/internal/conf"
 	"github.com/wuhan005/NekoBox/internal/dbutil"
 	"github.com/wuhan005/NekoBox/internal/i18n"
+	"github.com/wuhan005/NekoBox/internal/tracing"
 )
 
 var Users UsersStore
@@ -148,16 +149,29 @@ func (db *users) Create(ctx context.Context, opts CreateUserOptions) error {
 	}
 	newUser.EncodePassword()
 
-	if err := db.WithContext(ctx).Create(newUser).Error; err != nil {
-		switch {
-		case dbutil.IsUniqueViolation(err, "idx_users_email_unique"):
-			return ErrDuplicateEmail
-		case dbutil.IsUniqueViolation(err, "idx_users_domain_unique"):
-			return ErrDuplicateDomain
+	// Let the unique indexes arbitrate concurrent registrations. otelgorm sees
+	// the driver error before Create returns, so give it the same classification.
+	tx := tracing.WithExpectedCreateError(ctx, db.DB, func(err error) bool {
+		return registrationConflict(err) != nil
+	})
+	if err := tx.Create(newUser).Error; err != nil {
+		if conflict := registrationConflict(err); conflict != nil {
+			return conflict
 		}
 		return errors.Wrap(err, "create user")
 	}
 	return nil
+}
+
+func registrationConflict(err error) error {
+	switch {
+	case dbutil.IsUniqueViolation(err, "idx_users_email_unique"):
+		return ErrDuplicateEmail
+	case dbutil.IsUniqueViolation(err, "idx_users_domain_unique"):
+		return ErrDuplicateDomain
+	default:
+		return nil
+	}
 }
 
 func (db *users) getBy(ctx context.Context, where string, args ...interface{}) (*User, error) {
