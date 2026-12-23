@@ -2,13 +2,21 @@ import {loadGlobalConfig} from '@/utils/config.ts'
 
 export interface ChangeLogItem {
     content: string;
-    date: string;
+    publishedAt: string;
 }
 
-export async function getChangeLogs(): Promise<{ data: ChangeLogItem[] }> {
+async function fetchChangeLogs(suffix: string) {
     const {changeLogURL} = await loadGlobalConfig()
-    if (!changeLogURL) return {data: []}
-    return await (await fetch(changeLogURL)).json()
+    if (!changeLogURL) return null
+    return (await (await fetch(changeLogURL + suffix)).json()).data
+}
+
+export async function getLatestChangeLog(): Promise<ChangeLogItem | null> {
+    return (await fetchChangeLogs('/latest'))?.latest ?? null
+}
+
+export async function getChangeLogs(): Promise<ChangeLogItem[]> {
+    return (await fetchChangeLogs('?pageSize=100'))?.items ?? []
 }
 
 export async function getSponsors() {

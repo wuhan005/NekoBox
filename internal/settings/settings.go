@@ -45,7 +45,7 @@ func defaults() []db.SetSystemSettingOptions {
 			Key:         KeyChangeLogURL,
 			Type:        db.SystemSettingTypeString,
 			Value:       "",
-			Description: "URL of the change log JSON feed shown on the website, leave empty to show no change logs",
+			Description: "URL of the NekoBase change log list API shown on the website, leave empty to show no change logs",
 		},
 		{
 			Key:         KeyEnableTextCensor,

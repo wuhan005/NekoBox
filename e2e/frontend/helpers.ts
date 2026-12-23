@@ -15,9 +15,14 @@ export const question = (id: number) => ({
 export const globalConfig = {
     externalURL: 'https://box.example.com',
     icp: 'Example ICP',
-    changeLogURL: 'https://feeds.example.com/change-logs.json',
+    changeLogURL: 'https://api.example.com/changelogs',
     captcha: {type: 'recaptcha', siteKey: 'frontend-test-key', domain: 'https://captcha.example.com'},
 };
+
+export const changeLogs = [
+    {content: '~~Old~~ [new](https://example.com/new) log', publishedAt: '2026-11-07T12:00:00+08:00'},
+    {content: 'Earlier~log~ <b>raw</b>', publishedAt: '2026-11-06T12:00:00+08:00'},
+];
 
 export function respond(route: Route, data: unknown, status = 200) {
     return route.fulfill({ status, json: { data, msg: status >= 400 ? 'Request failed' : '' } });
@@ -95,9 +100,8 @@ export async function mockFrontendRoutes({page, baseURL}: {page: Page; baseURL?:
             if (/^\/api\/mine\/questions\/\d+\/(answer|visible)$/.test(path)) return respond(route, 'Saved');
             return respond(route, null, 404);
         }
-        if (url.href === globalConfig.changeLogURL || url.hostname === 'json.n3ko.cc') {
-            return route.fulfill({ json: { data: [{ content: 'Test log', date: '2026-11-07' }] } });
-        }
+        if (url.href === `${globalConfig.changeLogURL}/latest`) return respond(route, { latest: changeLogs[0] });
+        if (url.href === `${globalConfig.changeLogURL}?pageSize=100`) return respond(route, { items: changeLogs });
         if (url.origin !== origin) return route.abort();
         return route.continue();
     });
