@@ -36,10 +36,16 @@ func (*ConfigHandler) Get(ctx context.Context, v captcha.Verifier) error {
 		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to get ICP setting")
 	}
 
+	changeLogURL, err := settings.GetString(ctx.Request().Context(), settings.KeyChangeLogURL)
+	if err != nil {
+		logrus.WithContext(ctx.Request().Context()).WithError(err).Error("Failed to get change log URL setting")
+	}
+
 	config := response.GlobalConfig{
-		ExternalURL: conf.App.ExternalURL,
-		ICP:         icp,
-		Captcha:     response.CaptchaConfig{Type: v.Type()},
+		ExternalURL:  conf.App.ExternalURL,
+		ICP:          icp,
+		ChangeLogURL: changeLogURL,
+		Captcha:      response.CaptchaConfig{Type: v.Type()},
 	}
 	if config.Captcha.Type == captcha.TypeRecaptcha {
 		config.Captcha.SiteKey = conf.Recaptcha.SiteKey

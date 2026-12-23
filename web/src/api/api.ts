@@ -65,6 +65,7 @@ export interface ForgotPassword {
 export interface GlobalConfig {
   appUpdate?: AppUpdateConfig;
   captcha: CaptchaConfig;
+  changeLogURL: string;
   externalURL: string;
   icp: string;
 }

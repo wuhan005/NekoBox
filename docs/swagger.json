@@ -1966,6 +1966,7 @@
             "type": "object",
             "required": [
                 "captcha",
+                "changeLogURL",
                 "externalURL",
                 "icp"
             ],
@@ -1975,6 +1976,9 @@
                 },
                 "captcha": {
                     "$ref": "#/definitions/CaptchaConfig"
+                },
+                "changeLogURL": {
+                    "type": "string"
                 },
                 "externalURL": {
                     "type": "string"

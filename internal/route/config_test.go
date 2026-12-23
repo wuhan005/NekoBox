@@ -46,7 +46,8 @@ func TestGlobalConfig(t *testing.T) {
 	conf.Recaptcha.VerifyURL = "https://internal.example/verify"
 	conf.Redis.Addr = "" // Use the router's in-memory session store.
 	store := &memorySystemSettings{settings: map[string]*db.SystemSetting{
-		settings.KeyICP: {Key: settings.KeyICP, Type: db.SystemSettingTypeString, Value: "Example ICP"},
+		settings.KeyICP:          {Key: settings.KeyICP, Type: db.SystemSettingTypeString, Value: "Example ICP"},
+		settings.KeyChangeLogURL: {Key: settings.KeyChangeLogURL, Type: db.SystemSettingTypeString, Value: "https://example.com/logs.json"},
 	}}
 	db.SystemSettings = store
 
@@ -63,12 +64,16 @@ func TestGlobalConfig(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			conf.Captcha.Type, conf.Recaptcha.Domain = tt.driver, tt.domain
 			store.readErr = tt.readErr
+			changeLogURL := "https://example.com/logs.json"
+			if tt.readErr != nil {
+				changeLogURL = ""
+			}
 			router, err := New(nil, nil)
 			require.NoError(t, err)
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/config", nil))
 			require.Equal(t, http.StatusOK, w.Code)
-			require.JSONEq(t, `{"data":{"externalURL":"https://box.example.com","icp":"`+tt.icp+`","captcha":`+tt.wantCaptcha+`}}`, w.Body.String())
+			require.JSONEq(t, `{"data":{"externalURL":"https://box.example.com","icp":"`+tt.icp+`","changeLogURL":"`+changeLogURL+`","captcha":`+tt.wantCaptcha+`}}`, w.Body.String())
 		})
 	}
 }

@@ -70,6 +70,7 @@ func testSettingsInit(t *testing.T, ctx context.Context, store db.SystemSettings
 	require.Equal(t, map[string]string{
 		KeyICP:               "Example ICP",
 		KeyAppUpdate:         "{}",
+		KeyChangeLogURL:      "",
 		KeyEnableTextCensor:  "true",
 		KeyDefaultAvatar:     "https://example.com/avatar.png",
 		KeyDefaultBackground: "https://example.com/background.png",

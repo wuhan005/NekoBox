@@ -3,10 +3,11 @@ package response
 import "github.com/wuhan005/NekoBox/internal/captcha"
 
 type GlobalConfig struct {
-	ExternalURL string           `json:"externalURL"`
-	ICP         string           `json:"icp"`
-	Captcha     CaptchaConfig    `json:"captcha"`
-	AppUpdate   *AppUpdateConfig `json:"appUpdate,omitempty"`
+	ExternalURL  string           `json:"externalURL"`
+	ICP          string           `json:"icp"`
+	ChangeLogURL string           `json:"changeLogURL"`
+	Captcha      CaptchaConfig    `json:"captcha"`
+	AppUpdate    *AppUpdateConfig `json:"appUpdate,omitempty"`
 } // @name GlobalConfig
 
 type CaptchaConfig struct {

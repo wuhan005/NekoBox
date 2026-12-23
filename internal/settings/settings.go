@@ -20,6 +20,7 @@ import (
 const (
 	KeyICP               = "app.icp"
 	KeyAppUpdate         = "app.update"
+	KeyChangeLogURL      = "app.change_log_url"
 	KeyEnableTextCensor  = "security.enable_text_censor"
 	KeyDefaultAvatar     = "upload.default_avatar"
 	KeyDefaultBackground = "upload.default_background"
@@ -39,6 +40,12 @@ func defaults() []db.SetSystemSettingOptions {
 			Type:        db.SystemSettingTypeJSON,
 			Value:       "{}",
 			Description: "App version and update prompt policy",
+		},
+		{
+			Key:         KeyChangeLogURL,
+			Type:        db.SystemSettingTypeString,
+			Value:       "",
+			Description: "URL of the change log JSON feed shown on the website, leave empty to show no change logs",
 		},
 		{
 			Key:         KeyEnableTextCensor,

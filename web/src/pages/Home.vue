@@ -6,11 +6,11 @@
     <hr>
 
     <Skeleton :count="3" :loading="isLogLoading">
-      <div>
+      <div v-if="log">
         <p class=uk-article-meta>{{ t('home.changeLogMeta', {date: humanizeDate(log.date)}) }}</p>
         <span class=uk-text-small v-html="log.content"></span>
       </div>
-      <p class="uk-text-right uk-text-small">
+      <p v-if="log" class="uk-text-right uk-text-small">
         <a class="uk-link-text"
            :href="router.resolve({name: 'change-logs'}).href"
            @click.prevent="handleViewChangeLogs">{{ t('home.viewMore') }}</a>
@@ -30,10 +30,7 @@ import {Skeleton} from 'vue-loading-skeleton';
 const {t} = useI18n()
 const router = useRouter()
 const isLogLoading = ref<boolean>(true)
-const log = ref<ChangeLogItem>({
-  date: '',
-  content: ''
-})
+const log = ref<ChangeLogItem>()
 const handleViewChangeLogs = () => {
   router.push({name: 'change-logs'})
 }

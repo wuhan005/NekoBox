@@ -15,6 +15,7 @@ export const question = (id: number) => ({
 export const globalConfig = {
     externalURL: 'https://box.example.com',
     icp: 'Example ICP',
+    changeLogURL: 'https://feeds.example.com/change-logs.json',
     captcha: {type: 'recaptcha', siteKey: 'frontend-test-key', domain: 'https://captcha.example.com'},
 };
 
@@ -94,7 +95,7 @@ export async function mockFrontendRoutes({page, baseURL}: {page: Page; baseURL?:
             if (/^\/api\/mine\/questions\/\d+\/(answer|visible)$/.test(path)) return respond(route, 'Saved');
             return respond(route, null, 404);
         }
-        if (url.hostname === 'json.n3ko.cc') {
+        if (url.href === globalConfig.changeLogURL || url.hostname === 'json.n3ko.cc') {
             return route.fulfill({ json: { data: [{ content: 'Test log', date: '2026-11-07' }] } });
         }
         if (url.origin !== origin) return route.abort();
